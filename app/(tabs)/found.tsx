@@ -16,7 +16,7 @@ interface FoundItem {
   id: string;
   itemDescription: string;
   locationFound: string;
-  imageUrl?: string;
+  imageUrls?: string[];
   createdAt: any;
 }
 
@@ -62,25 +62,26 @@ export default function FoundItemsScreen() {
         data={items}
         renderItem={({ item }) => (
           <TouchableOpacity
-            style={styles.card}
+            style={styles.listItem}
             onPress={() => router.push({
               pathname: '/item-details',
               params: { itemId: item.id, type: 'found' }
             })}>
-            {item.imageUrl ? (
-              <Image source={{ uri: item.imageUrl }} style={styles.image} />
+            {item.imageUrls && item.imageUrls[0] ? (
+              <Image source={{ uri: item.imageUrls[0] }} style={styles.itemImage} />
             ) : (
-              <View style={[styles.image, styles.placeholderImage]}>
+              <View style={[styles.itemImage, styles.placeholderImage]}>
                 <Text style={styles.placeholderText}>📦</Text>
               </View>
             )}
-            <View style={styles.cardContent}>
+            <View style={styles.itemInfo}>
               <Text style={styles.itemName}>{item.itemDescription}</Text>
               <Text style={styles.location}>Found near {item.locationFound}</Text>
               <Text style={styles.date}>
                 {item.createdAt?.toDate?.()?.toLocaleDateString?.() || 'Recently'}
               </Text>
             </View>
+            <Text style={styles.arrow}>›</Text>
           </TouchableOpacity>
         )}
         keyExtractor={item => item.id}
@@ -121,18 +122,21 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   listContent: {
-    padding: 20,
+    paddingHorizontal: 20,
     paddingBottom: 100,
   },
-  card: {
+  listItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: '#2D3340',
-    borderRadius: 16,
-    marginBottom: 16,
-    overflow: 'hidden',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
   },
-  image: {
-    width: '100%',
-    height: 200,
+  itemImage: {
+    width: 80,
+    height: 80,
+    borderRadius: 8,
     backgroundColor: '#1A1D26',
   },
   placeholderImage: {
@@ -140,16 +144,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   placeholderText: {
-    fontSize: 64,
+    fontSize: 32,
   },
-  cardContent: {
-    padding: 16,
+  itemInfo: {
+    flex: 1,
+    marginLeft: 12,
   },
   itemName: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: 'bold',
     color: '#FFFFFF',
-    marginBottom: 8,
+    marginBottom: 4,
   },
   location: {
     fontSize: 14,
@@ -158,6 +163,10 @@ const styles = StyleSheet.create({
   },
   date: {
     fontSize: 12,
+    color: '#7E8A99',
+  },
+  arrow: {
+    fontSize: 24,
     color: '#7E8A99',
   },
   emptyText: {

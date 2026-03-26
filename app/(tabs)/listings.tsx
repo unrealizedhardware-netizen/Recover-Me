@@ -7,8 +7,9 @@ import {
   TouchableOpacity,
   Image,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
-import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, orderBy, onSnapshot, doc, deleteDoc } from 'firebase/firestore';
 import { db } from '../../constants/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useRouter } from 'expo-router';
@@ -17,7 +18,7 @@ interface Item {
   id: string;
   itemName?: string;
   itemDescription?: string;
-  imageUrl?: string;
+  imageUrls?: string[];
   createdAt: any;
 }
 
@@ -67,6 +68,29 @@ export default function MyListingsScreen() {
     };
   }, [user]);
 
+  const handleDelete = (itemId: string, type: 'lost' | 'found') => {
+    Alert.alert(
+      'Delete Item',
+      'Are you sure you want to delete this item?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const collectionName = type === 'lost' ? 'lostItems' : 'foundItems';
+              await deleteDoc(doc(db, collectionName, itemId));
+              Alert.alert('Success', 'Item deleted successfully');
+            } catch (error: any) {
+              Alert.alert('Error', error.message);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
@@ -103,14 +127,9 @@ export default function MyListingsScreen() {
       <FlatList
         data={currentItems}
         renderItem={({ item }) => (
-          <TouchableOpacity
-            style={styles.listItem}
-            onPress={() => router.push({
-              pathname: '/item-details',
-              params: { itemId: item.id, type: activeTab }
-            })}>
-            {item.imageUrl ? (
-              <Image source={{ uri: item.imageUrl }} style={styles.itemImage} />
+          <View style={styles.listItem}>
+            {item.imageUrls && item.imageUrls[0] ? (
+              <Image source={{ uri: item.imageUrls[0] }} style={styles.itemImage} />
             ) : (
               <View style={[styles.itemImage, styles.placeholderImage]}>
                 <Text style={styles.placeholderText}>📦</Text>
@@ -124,8 +143,22 @@ export default function MyListingsScreen() {
                 Reported on {item.createdAt?.toDate?.()?.toLocaleDateString?.() || 'Recently'}
               </Text>
             </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
+            <View style={styles.actions}>
+              <TouchableOpacity
+                style={styles.editButton}
+                onPress={() => router.push({
+                  pathname: '/item-details',
+                  params: { itemId: item.id, type: activeTab }
+                })}>
+                <Text style={styles.editButtonText}>View</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.deleteButton}
+                onPress={() => handleDelete(item.id, activeTab)}>
+                <Text style={styles.deleteButtonText}>Delete</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         )}
         keyExtractor={item => item.id}
         contentContainerStyle={styles.listContent}
@@ -222,9 +255,31 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#7E8A99',
   },
-  arrow: {
-    fontSize: 24,
-    color: '#7E8A99',
+  actions: {
+    flexDirection: 'column',
+    gap: 8,
+  },
+  editButton: {
+    backgroundColor: '#1E90FF',
+    borderRadius: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  editButtonText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  deleteButton: {
+    backgroundColor: '#FF4444',
+    borderRadius: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  deleteButtonText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '600',
   },
   emptyText: {
     textAlign: 'center',

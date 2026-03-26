@@ -13,6 +13,8 @@ import {
 import { collection, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db } from '../../constants/firebase';
 import { useRouter } from 'expo-router';
+import { useAuth } from '../../contexts/AuthContext';
+import { ADMIN_EMAIL } from '../../constants/firebase';
 
 interface Item {
   id: string;
@@ -27,9 +29,11 @@ interface Item {
 export default function HomeScreen() {
   const [recentLost, setRecentLost] = useState<Item[]>([]);
   const [popularItems, setPopularItems] = useState<Item[]>([]);
+  const [filteredItems, setFilteredItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const router = useRouter();
+  const { user } = useAuth();
 
   useEffect(() => {
     const lostQuery = query(
@@ -60,7 +64,9 @@ export default function HomeScreen() {
         id: doc.id,
         ...doc.data(),
       })) as Item[];
-      setPopularItems([...recentLost.slice(0, 3), ...items.slice(0, 3)]);
+      const combined = [...recentLost.slice(0, 3), ...items.slice(0, 3)];
+      setPopularItems(combined);
+      setFilteredItems(combined);
     });
 
     return () => {
@@ -68,6 +74,23 @@ export default function HomeScreen() {
       unsubscribeFound();
     };
   }, []);
+
+  // Search functionality
+  useEffect(() => {
+    if (searchQuery.trim() === '') {
+      setFilteredItems(popularItems);
+    } else {
+      const filtered = popularItems.filter(item => {
+        const title = 'itemName' in item ? item.itemName : item.itemDescription;
+        const location = 'location' in item ? item.location : item.locationFound;
+        return (
+          title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          location?.toLowerCase().includes(searchQuery.toLowerCase())
+        );
+      });
+      setFilteredItems(filtered);
+    }
+  }, [searchQuery, popularItems]);
 
   if (loading) {
     return (
@@ -77,13 +100,14 @@ export default function HomeScreen() {
     );
   }
 
+  const isAdmin = user?.email === ADMIN_EMAIL;
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Recover Me</Text>
-        <TouchableOpacity style={styles.settingsButton}>
-          <Text style={styles.settingsIcon}>⚙️</Text>
-        </TouchableOpacity>
+        <Text style={styles.headerTitle}>
+          Recover Me {isAdmin && <Text style={styles.adminBadge}>(Admin)</Text>}
+        </Text>
       </View>
 
       <View style={styles.searchContainer}>
@@ -130,9 +154,11 @@ export default function HomeScreen() {
           }
         />
 
-        <Text style={styles.sectionTitle}>Popular Items</Text>
+        <Text style={styles.sectionTitle}>
+          {searchQuery ? 'Search Results' : 'Popular Items'}
+        </Text>
         <View style={styles.popularGrid}>
-          {popularItems.map((item) => {
+          {filteredItems.map((item) => {
             const isLost = 'itemName' in item;
             const title = isLost ? item.itemName : item.itemDescription;
             const location = isLost ? item.location : item.locationFound;
@@ -162,8 +188,10 @@ export default function HomeScreen() {
             );
           })}
         </View>
-        {popularItems.length === 0 && (
-          <Text style={styles.emptyText}>No popular items</Text>
+        {filteredItems.length === 0 && (
+          <Text style={styles.emptyText}>
+            {searchQuery ? 'No items found' : 'No popular items'}
+          </Text>
         )}
         <View style={{ height: 100 }} />
       </ScrollView>
@@ -183,9 +211,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
     paddingHorizontal: 20,
     paddingTop: 60,
     paddingBottom: 20,
@@ -195,11 +220,9 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#FFFFFF',
   },
-  settingsButton: {
-    padding: 8,
-  },
-  settingsIcon: {
-    fontSize: 24,
+  adminBadge: {
+    fontSize: 16,
+    color: '#1E90FF',
   },
   searchContainer: {
     flexDirection: 'row',

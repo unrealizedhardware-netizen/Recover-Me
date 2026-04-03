@@ -8,89 +8,88 @@ import {
   Image,
   TextInput,
   ActivityIndicator,
-  ScrollView,
 } from 'react-native';
-import { collection, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
 import { db } from '../../constants/firebase';
 import { useRouter } from 'expo-router';
-import { useAuth } from '../../contexts/AuthContext';
-import { ADMIN_EMAIL } from '../../constants/firebase';
+import { Ionicons } from '@expo/vector-icons';
 
 interface Item {
   id: string;
-  itemName?: string;
-  itemDescription?: string;
-  location?: string;
-  locationFound?: string;
-  imageUrl?: string;
+  type: 'lost' | 'found';
+  title: string;
+  location: string;
+  imageUrls: string[];
   createdAt: any;
+  userId: string;
 }
 
 export default function HomeScreen() {
-  const [recentLost, setRecentLost] = useState<Item[]>([]);
-  const [popularItems, setPopularItems] = useState<Item[]>([]);
+  const [allItems, setAllItems] = useState<Item[]>([]);
   const [filteredItems, setFilteredItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const router = useRouter();
-  const { user } = useAuth();
 
   useEffect(() => {
     const lostQuery = query(
       collection(db, 'lostItems'),
       where('status', '==', 'active'),
-      orderBy('createdAt', 'desc'),
-      limit(3)
+      orderBy('createdAt', 'desc')
     );
-
-    const unsubscribeLost = onSnapshot(lostQuery, (snapshot) => {
-      const items = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as Item[];
-      setRecentLost(items);
-      setLoading(false);
-    });
 
     const foundQuery = query(
       collection(db, 'foundItems'),
       where('status', '==', 'active'),
-      orderBy('createdAt', 'desc'),
-      limit(6)
+      orderBy('createdAt', 'desc')
     );
 
-    const unsubscribeFound = onSnapshot(foundQuery, (snapshot) => {
-      const items = snapshot.docs.map(doc => ({
+    const unsubscribeLost = onSnapshot(lostQuery, (lostSnapshot) => {
+      const lostItems = lostSnapshot.docs.map(doc => ({
         id: doc.id,
-        ...doc.data(),
-      })) as Item[];
-      const combined = [...recentLost.slice(0, 3), ...items.slice(0, 3)];
-      setPopularItems(combined);
-      setFilteredItems(combined);
+        type: 'lost' as const,
+        title: doc.data().itemName || 'Untitled',
+        location: doc.data().location || 'Unknown',
+        imageUrls: doc.data().imageUrls || [],
+        createdAt: doc.data().createdAt,
+        userId: doc.data().userId,
+      }));
+
+      onSnapshot(foundQuery, (foundSnapshot) => {
+        const foundItems = foundSnapshot.docs.map(doc => ({
+          id: doc.id,
+          type: 'found' as const,
+          title: doc.data().itemDescription || 'Untitled',
+          location: doc.data().locationFound || 'Unknown',
+          imageUrls: doc.data().imageUrls || [],
+          createdAt: doc.data().createdAt,
+          userId: doc.data().userId,
+        }));
+
+        const combined = [...lostItems, ...foundItems].sort((a, b) =>
+          b.createdAt?.toMillis() - a.createdAt?.toMillis()
+        );
+
+        setAllItems(combined);
+        setFilteredItems(combined);
+        setLoading(false);
+      });
     });
 
-    return () => {
-      unsubscribeLost();
-      unsubscribeFound();
-    };
+    return () => unsubscribeLost();
   }, []);
 
-  // Search functionality
   useEffect(() => {
     if (searchQuery.trim() === '') {
-      setFilteredItems(popularItems);
+      setFilteredItems(allItems);
     } else {
-      const filtered = popularItems.filter(item => {
-        const title = 'itemName' in item ? item.itemName : item.itemDescription;
-        const location = 'location' in item ? item.location : item.locationFound;
-        return (
-          title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          location?.toLowerCase().includes(searchQuery.toLowerCase())
-        );
-      });
+      const filtered = allItems.filter(item =>
+        item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.location.toLowerCase().includes(searchQuery.toLowerCase())
+      );
       setFilteredItems(filtered);
     }
-  }, [searchQuery, popularItems]);
+  }, [searchQuery, allItems]);
 
   if (loading) {
     return (
@@ -100,101 +99,66 @@ export default function HomeScreen() {
     );
   }
 
-  const isAdmin = user?.email === ADMIN_EMAIL;
-
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>
-          Recover Me {isAdmin && <Text style={styles.adminBadge}>(Admin)</Text>}
-        </Text>
+        <Text style={styles.headerTitle}>Recover Me</Text>
+        <TouchableOpacity
+          style={styles.addButton}
+          onPress={() => router.push('/report-lost')}>
+          <Ionicons name="add" size={24} color="#FFFFFF" />
+        </TouchableOpacity>
       </View>
 
       <View style={styles.searchContainer}>
-        <Text style={styles.searchIcon}>🔍</Text>
+        <Ionicons name="search" size={20} color="#7E8A99" style={styles.searchIcon} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Search for items"
+          placeholder="Search items..."
           placeholderTextColor="#7E8A99"
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <Text style={styles.sectionTitle}>Recent Listings</Text>
-        <FlatList
-          horizontal
-          data={recentLost}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={styles.recentCard}
-              onPress={() => router.push({
-                pathname: '/item-details',
-                params: { itemId: item.id, type: 'lost' }
-              })}>
-              {item.imageUrl ? (
-                <Image source={{ uri: item.imageUrl }} style={styles.recentImage} />
-              ) : (
-                <View style={[styles.recentImage, styles.placeholderImage]}>
-                  <Text style={styles.placeholderText}>📦</Text>
-                </View>
-              )}
-              <Text style={styles.recentTitle} numberOfLines={1}>{item.itemName}</Text>
-              <Text style={styles.recentLocation} numberOfLines={1}>
-                Lost near {item.location}
-              </Text>
-            </TouchableOpacity>
-          )}
-          keyExtractor={item => item.id}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.horizontalList}
-          ListEmptyComponent={
-            <Text style={styles.emptyText}>No recent listings</Text>
-          }
-        />
+      <Text style={styles.sectionTitle}>All Listings</Text>
 
-        <Text style={styles.sectionTitle}>
-          {searchQuery ? 'Search Results' : 'Popular Items'}
-        </Text>
-        <View style={styles.popularGrid}>
-          {filteredItems.map((item) => {
-            const isLost = 'itemName' in item;
-            const title = isLost ? item.itemName : item.itemDescription;
-            const location = isLost ? item.location : item.locationFound;
-            
-            return (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.popularCard}
-                onPress={() => router.push({
-                  pathname: '/item-details',
-                  params: { itemId: item.id, type: isLost ? 'lost' : 'found' }
-                })}>
-                {item.imageUrl ? (
-                  <Image source={{ uri: item.imageUrl }} style={styles.popularImage} />
-                ) : (
-                  <View style={[styles.popularImage, styles.placeholderImage]}>
-                    <Text style={styles.placeholderText}>📦</Text>
-                  </View>
-                )}
-                <Text style={styles.popularTitle} numberOfLines={1}>
-                  {isLost ? 'Lost' : 'Found'}: {title}
-                </Text>
-                <Text style={styles.popularLocation} numberOfLines={1}>
-                  Near {location}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-        {filteredItems.length === 0 && (
-          <Text style={styles.emptyText}>
-            {searchQuery ? 'No items found' : 'No popular items'}
-          </Text>
+      <FlatList
+        data={filteredItems}
+        numColumns={2}
+        renderItem={({ item }) => (
+          <TouchableOpacity
+            style={styles.itemCard}
+            onPress={() => router.push({
+              pathname: '/item-details',
+              params: { itemId: item.id, type: item.type }
+            })}>
+            {item.imageUrls[0] ? (
+              <Image source={{ uri: item.imageUrls[0] }} style={styles.itemImage} />
+            ) : (
+              <View style={[styles.itemImage, styles.placeholderImage]}>
+                <Ionicons name="image-outline" size={40} color="#7E8A99" />
+              </View>
+            )}
+            <View style={styles.itemInfo}>
+              <View style={styles.itemBadge}>
+                <Text style={styles.itemBadgeText}>{item.type.toUpperCase()}</Text>
+              </View>
+              <Text style={styles.itemTitle} numberOfLines={1}>{item.title}</Text>
+              <Text style={styles.itemLocation} numberOfLines={1}>
+                <Ionicons name="location-outline" size={12} color="#7E8A99" /> {item.location}
+              </Text>
+            </View>
+          </TouchableOpacity>
         )}
-        <View style={{ height: 100 }} />
-      </ScrollView>
+        keyExtractor={item => `${item.type}-${item.id}`}
+        contentContainerStyle={styles.listContent}
+        ListEmptyComponent={
+          <Text style={styles.emptyText}>
+            {searchQuery ? 'No items found' : 'No items reported yet'}
+          </Text>
+        }
+      />
     </View>
   );
 }
@@ -211,6 +175,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: 20,
     paddingTop: 60,
     paddingBottom: 20,
@@ -220,9 +187,13 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#FFFFFF',
   },
-  adminBadge: {
-    fontSize: 16,
-    color: '#1E90FF',
+  addButton: {
+    backgroundColor: '#1E90FF',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   searchContainer: {
     flexDirection: 'row',
@@ -230,11 +201,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#2D3340',
     borderRadius: 12,
     marginHorizontal: 20,
-    marginBottom: 24,
+    marginBottom: 20,
     paddingHorizontal: 16,
   },
   searchIcon: {
-    fontSize: 20,
     marginRight: 8,
   },
   searchInput: {
@@ -249,71 +219,56 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     marginLeft: 20,
     marginBottom: 16,
-    marginTop: 8,
   },
-  horizontalList: {
-    paddingHorizontal: 20,
-    marginBottom: 24,
-  },
-  recentCard: {
-    marginRight: 16,
-    width: 200,
-  },
-  recentImage: {
-    width: 200,
-    height: 200,
-    borderRadius: 16,
-    backgroundColor: '#2D3340',
-  },
-  recentTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    marginTop: 12,
-  },
-  recentLocation: {
-    fontSize: 14,
-    color: '#7E8A99',
-    marginTop: 4,
-  },
-  popularGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  listContent: {
     paddingHorizontal: 12,
+    paddingBottom: 100,
   },
-  popularCard: {
+  itemCard: {
     width: '50%',
     padding: 8,
   },
-  popularImage: {
+  itemImage: {
     width: '100%',
     height: 150,
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: '#2D3340',
-  },
-  popularTitle: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    marginTop: 12,
-  },
-  popularLocation: {
-    fontSize: 12,
-    color: '#7E8A99',
-    marginTop: 4,
   },
   placeholderImage: {
     justifyContent: 'center',
     alignItems: 'center',
   },
-  placeholderText: {
-    fontSize: 48,
+  itemInfo: {
+    marginTop: 8,
+  },
+  itemBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#1E90FF',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    marginBottom: 4,
+  },
+  itemBadgeText: {
+    fontSize: 9,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+  },
+  itemTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+    marginBottom: 4,
+  },
+  itemLocation: {
+    fontSize: 12,
+    color: '#7E8A99',
   },
   emptyText: {
     textAlign: 'center',
     color: '#7E8A99',
     fontSize: 16,
-    marginTop: 20,
-    marginHorizontal: 20,
+    marginTop: 40,
+    width: '100%',
   },
 });

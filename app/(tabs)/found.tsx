@@ -6,23 +6,27 @@ import {
   FlatList,
   TouchableOpacity,
   Image,
+  TextInput,
   ActivityIndicator,
 } from 'react-native';
 import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
 import { db } from '../../constants/firebase';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 interface FoundItem {
   id: string;
   itemDescription: string;
   locationFound: string;
-  imageUrls?: string[];
+  imageUrls: string[];
   createdAt: any;
 }
 
 export default function FoundItemsScreen() {
   const [items, setItems] = useState<FoundItem[]>([]);
+  const [filteredItems, setFilteredItems] = useState<FoundItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
   const router = useRouter();
 
   useEffect(() => {
@@ -33,16 +37,33 @@ export default function FoundItemsScreen() {
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const foundItems = snapshot.docs.map(doc => ({
+      const itemsData = snapshot.docs.map(doc => ({
         id: doc.id,
-        ...doc.data(),
-      })) as FoundItem[];
-      setItems(foundItems);
+        itemDescription: doc.data().itemDescription || 'Untitled',
+        locationFound: doc.data().locationFound || 'Unknown',
+        imageUrls: doc.data().imageUrls || [],
+        createdAt: doc.data().createdAt,
+      }));
+
+      setItems(itemsData);
+      setFilteredItems(itemsData);
       setLoading(false);
     });
 
     return () => unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (searchQuery.trim() === '') {
+      setFilteredItems(items);
+    } else {
+      const filtered = items.filter(item =>
+        item.itemDescription.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.locationFound.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+      setFilteredItems(filtered);
+    }
+  }, [searchQuery, items]);
 
   if (loading) {
     return (
@@ -56,46 +77,57 @@ export default function FoundItemsScreen() {
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Found Items</Text>
+        <TouchableOpacity
+          style={styles.addButton}
+          onPress={() => router.push('/report-found')}>
+          <Ionicons name="add" size={24} color="#FFFFFF" />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.searchContainer}>
+        <Ionicons name="search" size={20} color="#7E8A99" style={styles.searchIcon} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search found items..."
+          placeholderTextColor="#7E8A99"
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
       </View>
 
       <FlatList
-        data={items}
+        data={filteredItems}
+        numColumns={2}
         renderItem={({ item }) => (
           <TouchableOpacity
-            style={styles.listItem}
+            style={styles.itemCard}
             onPress={() => router.push({
               pathname: '/item-details',
               params: { itemId: item.id, type: 'found' }
             })}>
-            {item.imageUrls && item.imageUrls[0] ? (
+            {item.imageUrls[0] ? (
               <Image source={{ uri: item.imageUrls[0] }} style={styles.itemImage} />
             ) : (
               <View style={[styles.itemImage, styles.placeholderImage]}>
-                <Text style={styles.placeholderText}>📦</Text>
+                <Ionicons name="image-outline" size={40} color="#7E8A99" />
               </View>
             )}
             <View style={styles.itemInfo}>
-              <Text style={styles.itemName}>{item.itemDescription}</Text>
-              <Text style={styles.location}>Found near {item.locationFound}</Text>
-              <Text style={styles.date}>
-                {item.createdAt?.toDate?.()?.toLocaleDateString?.() || 'Recently'}
+              <Text style={styles.itemTitle} numberOfLines={1}>{item.itemDescription}</Text>
+              <Text style={styles.itemLocation} numberOfLines={1}>
+                <Ionicons name="location-outline" size={12} color="#7E8A99" /> {item.locationFound}
               </Text>
             </View>
-            <Text style={styles.arrow}>›</Text>
           </TouchableOpacity>
         )}
         keyExtractor={item => item.id}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={
-          <Text style={styles.emptyText}>No found items reported yet</Text>
+          <Text style={styles.emptyText}>
+            {searchQuery ? 'No found items' : 'No found items reported yet'}
+          </Text>
         }
       />
-
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => router.push('/report-found')}>
-        <Text style={styles.fabText}>+</Text>
-      </TouchableOpacity>
     </View>
   );
 }
@@ -112,8 +144,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   header: {
-    paddingTop: 60,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: 20,
+    paddingTop: 60,
     paddingBottom: 20,
   },
   headerTitle: {
@@ -121,52 +156,61 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#FFFFFF',
   },
-  listContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 100,
+  addButton: {
+    backgroundColor: '#1E90FF',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  listItem: {
+  searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#2D3340',
     borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
+    marginHorizontal: 20,
+    marginBottom: 20,
+    paddingHorizontal: 16,
+  },
+  searchIcon: {
+    marginRight: 8,
+  },
+  searchInput: {
+    flex: 1,
+    padding: 14,
+    color: '#FFFFFF',
+    fontSize: 16,
+  },
+  listContent: {
+    paddingHorizontal: 12,
+    paddingBottom: 100,
+  },
+  itemCard: {
+    width: '50%',
+    padding: 8,
   },
   itemImage: {
-    width: 80,
-    height: 80,
-    borderRadius: 8,
-    backgroundColor: '#1A1D26',
+    width: '100%',
+    height: 150,
+    borderRadius: 12,
+    backgroundColor: '#2D3340',
   },
   placeholderImage: {
     justifyContent: 'center',
     alignItems: 'center',
   },
-  placeholderText: {
-    fontSize: 32,
-  },
   itemInfo: {
-    flex: 1,
-    marginLeft: 12,
+    marginTop: 8,
   },
-  itemName: {
-    fontSize: 16,
+  itemTitle: {
+    fontSize: 14,
     fontWeight: 'bold',
     color: '#FFFFFF',
     marginBottom: 4,
   },
-  location: {
-    fontSize: 14,
-    color: '#7E8A99',
-    marginBottom: 4,
-  },
-  date: {
+  itemLocation: {
     fontSize: 12,
-    color: '#7E8A99',
-  },
-  arrow: {
-    fontSize: 24,
     color: '#7E8A99',
   },
   emptyText: {
@@ -174,26 +218,6 @@ const styles = StyleSheet.create({
     color: '#7E8A99',
     fontSize: 16,
     marginTop: 40,
-  },
-  fab: {
-    position: 'absolute',
-    right: 20,
-    bottom: 90,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#1E90FF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-  },
-  fabText: {
-    fontSize: 32,
-    color: '#FFFFFF',
-    fontWeight: '300',
+    width: '100%',
   },
 });

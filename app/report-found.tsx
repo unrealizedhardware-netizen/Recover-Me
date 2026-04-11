@@ -1,4 +1,3 @@
-import { uploadToR2 } from "../constants/cloudflare";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
@@ -16,6 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { uploadToCloudflare } from "../constants/cloudflare";
 import { db } from "../constants/firebase";
 import { useAuth } from "../contexts/AuthContext";
 
@@ -31,7 +31,6 @@ export default function ReportFoundScreen() {
 
   const formatPhone = (text: string) => {
     const cleaned = text.replace(/\D/g, "");
-
     if (cleaned.startsWith("0")) {
       return "+92" + cleaned.slice(1);
     } else if (cleaned.startsWith("92")) {
@@ -57,13 +56,14 @@ export default function ReportFoundScreen() {
     if (status !== "granted") {
       Alert.alert(
         "Permission Required",
-        "Please allow access to your photo library to upload images",
+        "Please allow access to your photo library",
       );
       return;
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
+   //  MediaTypeOptions: ImagePicker.MediaTypeOptions.Images,  
       allowsMultipleSelection: true,
       selectionLimit: 3 - imageUris.length,
       quality: 0.7,
@@ -79,36 +79,31 @@ export default function ReportFoundScreen() {
     setImageUris(imageUris.filter((_, i) => i !== index));
   };
 
- 
   const handleSubmit = async () => {
     if (!itemDescription || !locationFound || !contactPhone) {
       Alert.alert("Error", "Please fill in all required fields");
       return;
     }
 
-    if (!validatePhone(contactPhone)) {
-      Alert.alert("Error", "Phone number must be 11 digits starting with +92");
+    if (imageUris.length < 2) {
+      Alert.alert(
+        "Error",
+        "Please upload at least 2 photos to verify your report",
+      );
       return;
     }
 
-    
-  const uploadImages = async (uris: string[]): Promise<string[]> => {
-    const uploadPromises = uris.map(async (uri, index) => {
-      const response = await fetch(uri);
-      const blob = await response.blob();
-      const filename = `${user?.uid}_${Date.now()}_${index}.jpg`;
-      return await uploadToR2(blob, filename, "found_items");
-    });
-    
-    return await Promise.all(uploadPromises);
-  };
+    if (!validatePhone(contactPhone)) {
+      Alert.alert("Error", "Phone number must be in format: +92XXXXXXXXXX");
+      return;
+    }
 
     setLoading(true);
     try {
-      let imageUrls: string[] = [];
-      if (imageUris.length > 0) {
-        imageUrls = await uploadImages(imageUris);
-      }
+      const uploadPromises = imageUris.map((uri) =>
+        uploadToCloudflare(uri, "found_items", user!.uid),
+      );
+      const imageUrls = await Promise.all(uploadPromises);
 
       await addDoc(collection(db, "foundItems"), {
         userId: user?.uid,
@@ -137,21 +132,11 @@ export default function ReportFoundScreen() {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       style={styles.container}
     >
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => router.back()}
-        >
-          <Text style={styles.backButtonText}>←</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Report Found Item</Text>
-      </View>
-
       <ScrollView style={styles.content}>
-        <Text style={styles.sectionTitle}>Item Description *</Text>
+        <Text style={styles.label}>Item Description *</Text>
         <TextInput
           style={[styles.input, styles.textArea]}
-          placeholder="Describe the item you found"
+          placeholder="Describe the item you found..."
           placeholderTextColor="#7E8A99"
           value={itemDescription}
           onChangeText={setItemDescription}
@@ -159,7 +144,7 @@ export default function ReportFoundScreen() {
           numberOfLines={4}
         />
 
-        <Text style={styles.sectionTitle}>Location Found *</Text>
+        <Text style={styles.label}>Location Found *</Text>
         <TextInput
           style={styles.input}
           placeholder="Where did you find it?"
@@ -168,7 +153,7 @@ export default function ReportFoundScreen() {
           onChangeText={setLocationFound}
         />
 
-        <Text style={styles.sectionTitle}>Contact Phone *</Text>
+        <Text style={styles.label}>Contact Phone *</Text>
         <TextInput
           style={styles.input}
           placeholder="+92XXXXXXXXXX"
@@ -179,7 +164,7 @@ export default function ReportFoundScreen() {
           maxLength={13}
         />
 
-        <Text style={styles.sectionTitle}>Contact Email (Optional)</Text>
+        <Text style={styles.label}>Contact Email (Optional)</Text>
         <TextInput
           style={styles.input}
           placeholder="your@email.com"
@@ -190,6 +175,7 @@ export default function ReportFoundScreen() {
           autoCapitalize="none"
         />
 
+        <Text style={styles.label}>Photos * (Minimum 2, Maximum 3)</Text>
         <View style={styles.imagesContainer}>
           {imageUris.map((uri, index) => (
             <View key={index} style={styles.imageWrapper}>
@@ -211,7 +197,7 @@ export default function ReportFoundScreen() {
         >
           <Text style={styles.imageButtonText}>
             {imageUris.length === 0
-              ? "Add Photos (Optional, Max 3)"
+              ? "Add Photos (Min 2)"
               : `Add More (${imageUris.length}/3)`}
           </Text>
         </TouchableOpacity>
@@ -238,41 +224,22 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#1A1D26",
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingTop: 60,
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-  },
-  backButton: {
-    marginRight: 20,
-  },
-  backButtonText: {
-    color: "#FFFFFF",
-    fontSize: 28,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: "bold",
-    color: "#FFFFFF",
-  },
   content: {
     flex: 1,
-    paddingHorizontal: 28,
+    paddingHorizontal: 20,
+    paddingTop: 20,
   },
-  sectionTitle: {
-    fontSize: 16,
+  label: {
+    fontSize: 14,
     fontWeight: "600",
     color: "#FFFFFF",
-    marginBottom: 12,
-    marginTop: 8,
+    marginBottom: 8,
+    marginTop: 16,
   },
   input: {
     backgroundColor: "#2D3340",
     borderRadius: 12,
-    padding: 18,
-    marginBottom: 20,
+    padding: 16,
     color: "#FFFFFF",
     fontSize: 16,
   },
@@ -283,7 +250,7 @@ const styles = StyleSheet.create({
   imagesContainer: {
     flexDirection: "row",
     flexWrap: "wrap",
-    marginBottom: 16,
+    marginTop: 8,
   },
   imageWrapper: {
     position: "relative",
@@ -308,30 +275,30 @@ const styles = StyleSheet.create({
   },
   removeButtonText: {
     color: "#FFFFFF",
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: "bold",
   },
   imageButton: {
     backgroundColor: "#2D3340",
     borderRadius: 12,
-    padding: 18,
+    padding: 16,
     alignItems: "center",
-    marginBottom: 16,
-    borderWidth: 1,
+    marginTop: 16,
+    borderWidth: 2,
     borderColor: "#1E90FF",
     borderStyle: "dashed",
   },
   imageButtonText: {
     color: "#1E90FF",
     fontSize: 16,
-    fontWeight: "500",
+    fontWeight: "600",
   },
   submitButton: {
     backgroundColor: "#1E90FF",
     borderRadius: 12,
     padding: 18,
     alignItems: "center",
-    marginBottom: 40,
+    marginTop: 24,
   },
   submitButtonText: {
     color: "#FFFFFF",

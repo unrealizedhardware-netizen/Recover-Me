@@ -4,10 +4,11 @@ import {
   Text,
   StyleSheet,
   Image,
-  TouchableOpacity,
   ScrollView,
   Alert,
   ActivityIndicator,
+  Linking,
+  TouchableOpacity,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { doc, getDoc } from 'firebase/firestore';
@@ -42,13 +43,12 @@ export default function ItemDetailsScreen() {
     }
   };
 
-  const handleContact = () => {
-    const isLost = type === 'lost';
-    const contactInfo = isLost
-      ? `Email: ${item.contactEmail}${item.contactPhone ? `\nPhone: ${item.contactPhone}` : ''}`
-      : `Contact: ${item.contactInfo}`;
+  const handleCall = (phone: string) => {
+    Linking.openURL(`tel:${phone}`);
+  };
 
-    Alert.alert('Contact Information', contactInfo);
+  const handleEmail = (email: string) => {
+    Linking.openURL(`mailto:${email}`);
   };
 
   if (loading) {
@@ -68,63 +68,100 @@ export default function ItemDetailsScreen() {
   const location = isLost ? item.location : item.locationFound;
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-          <Text style={styles.backButtonText}>←</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Item Details</Text>
-      </View>
+    <ScrollView style={styles.container}>
+      {item.imageUrls && item.imageUrls.length > 0 ? (
+        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+          {item.imageUrls.map((url: string, index: number) => (
+            <Image key={index} source={{ uri: url }} style={styles.image} />
+          ))}
+        </ScrollView>
+      ) : (
+        <View style={[styles.image, styles.placeholderImage]}>
+          <Text style={styles.placeholderText}>📦</Text>
+        </View>
+      )}
 
-      <ScrollView style={styles.content}>
-        {item.imageUrl ? (
-          <Image source={{ uri: item.imageUrl }} style={styles.image} />
-        ) : (
-          <View style={[styles.image, styles.placeholderImage]}>
-            <Text style={styles.placeholderText}>📦</Text>
+      <View style={styles.detailsCard}>
+        <Text style={styles.itemTitle}>
+          {isLost ? 'Lost' : 'Found'}: {title}
+        </Text>
+
+        {isLost && item.description && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Description</Text>
+            <Text style={styles.description}>{item.description}</Text>
           </View>
         )}
 
-        <View style={styles.detailsCard}>
-          <Text style={styles.itemTitle}>
-            {isLost ? 'Lost' : 'Found'} {title}
-          </Text>
-
-          {isLost && item.description && (
-            <Text style={styles.description}>{item.description}</Text>
-          )}
-
-          <View style={styles.detailsSection}>
-            <Text style={styles.sectionTitle}>Details</Text>
-
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>
-                {isLost ? 'Date Lost' : 'Date Found'}
-              </Text>
-              <Text style={styles.detailValue}>
-                {isLost
-                  ? item.dateLost
-                  : item.createdAt?.toDate?.()?.toLocaleDateString?.() || 'Recently'}
-              </Text>
-            </View>
-
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Location</Text>
-              <Text style={styles.detailValue}>{location}</Text>
-            </View>
-
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Contact</Text>
-              <Text style={styles.detailValue}>Contact via app</Text>
-            </View>
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Details</Text>
+          
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>
+              {isLost ? 'Date Lost' : 'Date Found'}
+            </Text>
+            <Text style={styles.detailValue}>
+              {isLost
+                ? item.dateLost
+                : item.createdAt?.toDate?.()?.toLocaleDateString?.() || 'Recently'}
+            </Text>
           </View>
 
-          <TouchableOpacity style={styles.contactButton} onPress={handleContact}>
-            <Text style={styles.contactButtonText}>Contact Owner</Text>
-          </TouchableOpacity>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Location</Text>
+            <Text style={styles.detailValue}>{location}</Text>
+          </View>
         </View>
-      </ScrollView>
-    </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Contact Information</Text>
+          
+          {(isLost ? item.contactPhone : item.contactPhone) && (
+            <TouchableOpacity 
+              style={styles.contactRow}
+              onPress={() => handleCall(isLost ? item.contactPhone : item.contactPhone)}>
+              <Text style={styles.contactIcon}>📞</Text>
+              <View style={styles.contactInfo}>
+                <Text style={styles.contactLabel}>Phone</Text>
+                <Text style={styles.contactValue}>
+                  {isLost ? item.contactPhone : item.contactPhone}
+                </Text>
+              </View>
+              <Text style={styles.contactAction}>Call</Text>
+            </TouchableOpacity>
+          )}
+
+          {(isLost ? item.contactEmail : item.contactEmail) && (
+            <TouchableOpacity 
+              style={styles.contactRow}
+              onPress={() => handleEmail(isLost ? item.contactEmail : item.contactEmail)}>
+              <Text style={styles.contactIcon}>✉️</Text>
+              <View style={styles.contactInfo}>
+                <Text style={styles.contactLabel}>Email</Text>
+                <Text style={styles.contactValue}>
+                  {isLost ? item.contactEmail : item.contactEmail}
+                </Text>
+              </View>
+              <Text style={styles.contactAction}>Email</Text>
+            </TouchableOpacity>
+          )}
+
+          {!isLost && item.userEmail && (
+            <TouchableOpacity 
+              style={styles.contactRow}
+              onPress={() => handleEmail(item.userEmail)}>
+              <Text style={styles.contactIcon}>👤</Text>
+              <View style={styles.contactInfo}>
+                <Text style={styles.contactLabel}>Posted by</Text>
+                <Text style={styles.contactValue}>{item.userEmail}</Text>
+              </View>
+              <Text style={styles.contactAction}>Email</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+      <View style={{ height: 100 }} />
+    </ScrollView>
   );
 }
 
@@ -139,30 +176,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingTop: 60,
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-  },
-  backButton: {
-    marginRight: 20,
-  },
-  backButtonText: {
-    color: '#FFFFFF',
-    fontSize: 28,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-  },
-  content: {
-    flex: 1,
-  },
   image: {
-    width: '100%',
+    width: 400,
     height: 300,
     backgroundColor: '#2D3340',
   },
@@ -175,24 +190,15 @@ const styles = StyleSheet.create({
   },
   detailsCard: {
     backgroundColor: '#1A1D26',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    marginTop: -24,
     padding: 24,
   },
   itemTitle: {
     fontSize: 24,
     fontWeight: 'bold',
     color: '#FFFFFF',
-    marginBottom: 12,
-  },
-  description: {
-    fontSize: 16,
-    color: '#FFFFFF',
     marginBottom: 24,
-    lineHeight: 24,
   },
-  detailsSection: {
+  section: {
     marginBottom: 24,
   },
   sectionTitle: {
@@ -200,6 +206,11 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#FFFFFF',
     marginBottom: 16,
+  },
+  description: {
+    fontSize: 16,
+    color: '#FFFFFF',
+    lineHeight: 24,
   },
   detailRow: {
     flexDirection: 'row',
@@ -217,16 +228,34 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '500',
   },
-  contactButton: {
-    backgroundColor: '#1E90FF',
-    borderRadius: 12,
-    padding: 18,
+  contactRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 8,
+    backgroundColor: '#2D3340',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
   },
-  contactButtonText: {
-    color: '#FFFFFF',
+  contactIcon: {
+    fontSize: 28,
+    marginRight: 16,
+  },
+  contactInfo: {
+    flex: 1,
+  },
+  contactLabel: {
+    fontSize: 12,
+    color: '#7E8A99',
+    marginBottom: 4,
+  },
+  contactValue: {
     fontSize: 16,
-    fontWeight: 'bold',
+    color: '#FFFFFF',
+    fontWeight: '500',
+  },
+  contactAction: {
+    fontSize: 14,
+    color: '#1E90FF',
+    fontWeight: '600',
   },
 });

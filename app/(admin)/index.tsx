@@ -8,10 +8,10 @@ import {
   Image,
   Alert,
   ActivityIndicator,
+  TextInput,
 } from 'react-native';
 import { collection, query, orderBy, onSnapshot, doc, deleteDoc } from 'firebase/firestore';
-import { db, ADMIN_EMAIL } from '../constants/firebase';
-import { useAuth } from '../contexts/AuthContext';
+import { db } from '../../constants/firebase';
 import { useRouter } from 'expo-router';
 
 interface Item {
@@ -19,25 +19,20 @@ interface Item {
   itemName?: string;
   itemDescription?: string;
   userEmail: string;
-  imageUrl?: string;
+  imageUrls?: string[];
   createdAt: any;
 }
 
-export default function AdminPanelScreen() {
+export default function AdminReportsScreen() {
   const [activeTab, setActiveTab] = useState<'lost' | 'found'>('lost');
   const [lostItems, setLostItems] = useState<Item[]>([]);
   const [foundItems, setFoundItems] = useState<Item[]>([]);
+  const [filteredItems, setFilteredItems] = useState<Item[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
-  const { user } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (user?.email !== ADMIN_EMAIL) {
-      Alert.alert('Access Denied', 'You do not have admin privileges');
-      router.back();
-      return;
-    }
-
     const lostQuery = query(
       collection(db, 'lostItems'),
       orderBy('createdAt', 'desc')
@@ -69,12 +64,29 @@ export default function AdminPanelScreen() {
       unsubscribeLost();
       unsubscribeFound();
     };
-  }, [user]);
+  }, []);
+
+  useEffect(() => {
+    const currentItems = activeTab === 'lost' ? lostItems : foundItems;
+    
+    if (searchQuery.trim() === '') {
+      setFilteredItems(currentItems);
+    } else {
+      const filtered = currentItems.filter(item => {
+        const title = item.itemName || item.itemDescription || '';
+        return (
+          title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          item.userEmail.toLowerCase().includes(searchQuery.toLowerCase())
+        );
+      });
+      setFilteredItems(filtered);
+    }
+  }, [searchQuery, lostItems, foundItems, activeTab]);
 
   const handleDelete = (itemId: string, type: 'lost' | 'found') => {
     Alert.alert(
-      'Delete Item',
-      'Are you sure you want to delete this item?',
+      'Delete Report',
+      'Are you sure you want to delete this report?',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -84,7 +96,7 @@ export default function AdminPanelScreen() {
             try {
               const collectionName = type === 'lost' ? 'lostItems' : 'foundItems';
               await deleteDoc(doc(db, collectionName, itemId));
-              Alert.alert('Success', 'Item deleted successfully');
+              Alert.alert('Success', 'Report deleted successfully');
             } catch (error: any) {
               Alert.alert('Error', error.message);
             }
@@ -102,15 +114,21 @@ export default function AdminPanelScreen() {
     );
   }
 
-  const currentItems = activeTab === 'lost' ? lostItems : foundItems;
-
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-          <Text style={styles.backButtonText}>←</Text>
-        </TouchableOpacity>
         <Text style={styles.title}>Admin Panel</Text>
+      </View>
+
+      <View style={styles.searchContainer}>
+        <Text style={styles.searchIcon}>🔍</Text>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search reports..."
+          placeholderTextColor="#7E8A99"
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
       </View>
 
       <View style={styles.stats}>
@@ -129,24 +147,24 @@ export default function AdminPanelScreen() {
           style={[styles.tab, activeTab === 'lost' && styles.activeTab]}
           onPress={() => setActiveTab('lost')}>
           <Text style={[styles.tabText, activeTab === 'lost' && styles.activeTabText]}>
-            Lost Items
+            Lost Reports
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, activeTab === 'found' && styles.activeTab]}
           onPress={() => setActiveTab('found')}>
           <Text style={[styles.tabText, activeTab === 'found' && styles.activeTabText]}>
-            Found Items
+            Found Reports
           </Text>
         </TouchableOpacity>
       </View>
 
       <FlatList
-        data={currentItems}
+        data={filteredItems}
         renderItem={({ item }) => (
           <View style={styles.listItem}>
-            {item.imageUrl ? (
-              <Image source={{ uri: item.imageUrl }} style={styles.itemImage} />
+            {item.imageUrls && item.imageUrls[0] ? (
+              <Image source={{ uri: item.imageUrls[0] }} style={styles.itemImage} />
             ) : (
               <View style={[styles.itemImage, styles.placeholderImage]}>
                 <Text style={styles.placeholderText}>📦</Text>
@@ -171,7 +189,9 @@ export default function AdminPanelScreen() {
         keyExtractor={item => item.id}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={
-          <Text style={styles.emptyText}>No items</Text>
+          <Text style={styles.emptyText}>
+            {searchQuery ? 'No matching reports' : 'No reports'}
+          </Text>
         }
       />
     </View>
@@ -190,23 +210,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
     paddingTop: 60,
     paddingHorizontal: 20,
     paddingBottom: 20,
   },
-  backButton: {
-    marginRight: 20,
-  },
-  backButtonText: {
-    color: '#FFFFFF',
-    fontSize: 28,
-  },
   title: {
-    fontSize: 20,
+    fontSize: 24,
     fontWeight: 'bold',
     color: '#FFFFFF',
+  },
+  searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#2D3340',
+    borderRadius: 12,
+    marginHorizontal: 20,
+    marginBottom: 20,
+    paddingHorizontal: 16,
+  },
+  searchIcon: {
+    fontSize: 20,
+    marginRight: 8,
+  },
+  searchInput: {
+    flex: 1,
+    padding: 14,
+    color: '#FFFFFF',
+    fontSize: 16,
   },
   stats: {
     flexDirection: 'row',

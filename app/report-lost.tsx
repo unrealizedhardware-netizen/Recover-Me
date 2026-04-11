@@ -1,4 +1,3 @@
-import { uploadToR2 } from "../constants/cloudflare";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
@@ -16,6 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { uploadToCloudflare } from "../constants/cloudflare";
 import { db } from "../constants/firebase";
 import { useAuth } from "../contexts/AuthContext";
 
@@ -31,11 +31,9 @@ export default function ReportLostScreen() {
   const { user } = useAuth();
   const router = useRouter();
 
+  // Format date to DD-MM-YYYY
   const formatDate = (text: string) => {
-    // Remove all non-digits
     const cleaned = text.replace(/\D/g, "");
-
-    // Format as DD-MM-YYYY
     let formatted = cleaned;
     if (cleaned.length >= 2) {
       formatted = cleaned.slice(0, 2) + "-" + cleaned.slice(2);
@@ -48,16 +46,12 @@ export default function ReportLostScreen() {
         "-" +
         cleaned.slice(4, 8);
     }
-
     return formatted;
   };
 
+  // Format phone to +92XXXXXXXXXX
   const formatPhone = (text: string) => {
-    // Remove all non-digits
     const cleaned = text.replace(/\D/g, "");
-
-    // If starts with 92, keep it
-    // If starts with 0, replace with +92
     if (cleaned.startsWith("0")) {
       return "+92" + cleaned.slice(1);
     } else if (cleaned.startsWith("92")) {
@@ -67,12 +61,13 @@ export default function ReportLostScreen() {
     }
   };
 
+  // Validate phone number
   const validatePhone = (phone: string) => {
     const cleaned = phone.replace(/\D/g, "");
-    // Must be 12 digits (92 + 10 digits)
     return cleaned.length === 12 && cleaned.startsWith("92");
   };
 
+  // Pick images from gallery
   const pickImages = async () => {
     if (imageUris.length >= 3) {
       Alert.alert("Limit Reached", "You can only upload up to 3 photos");
@@ -84,13 +79,14 @@ export default function ReportLostScreen() {
     if (status !== "granted") {
       Alert.alert(
         "Permission Required",
-        "Please allow access to your photo library to upload images",
+        "Please allow access to your photo library to upload images.",
       );
       return;
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
+  //    MediaTypeOptions: ImagePicker.MediaTypeOptions.Images,
       allowsMultipleSelection: true,
       selectionLimit: 3 - imageUris.length,
       quality: 0.7,
@@ -102,47 +98,49 @@ export default function ReportLostScreen() {
     }
   };
 
+  // Remove image
   const removeImage = (index: number) => {
     setImageUris(imageUris.filter((_, i) => i !== index));
   };
 
-  
+  // Submit report
   const handleSubmit = async () => {
+    // Validation
     if (!itemName || !description || !location || !contactPhone) {
       Alert.alert("Error", "Please fill in all required fields");
       return;
     }
 
-    if (!validatePhone(contactPhone)) {
-      Alert.alert("Error", "Phone number must be 11 digits starting with +92");
+    // At least 2 photos required
+    if (imageUris.length < 2) {
+      Alert.alert(
+        "Error",
+        "Please upload at least 2 photos to verify your report",
+      );
       return;
     }
 
-    // Validate date format DD-MM-YYYY
+    // Validate phone
+    if (!validatePhone(contactPhone)) {
+      Alert.alert("Error", "Phone number must be in format: +92XXXXXXXXXX");
+      return;
+    }
+
+    // Validate date
     if (dateLost && !/^\d{2}-\d{2}-\d{4}$/.test(dateLost)) {
       Alert.alert("Error", "Date must be in DD-MM-YYYY format");
       return;
     }
 
-    
-  const uploadImages = async (uris: string[]): Promise<string[]> => {
-    const uploadPromises = uris.map(async (uri, index) => {
-      const response = await fetch(uri);
-      const blob = await response.blob();
-      const filename = `${user?.uid}_${Date.now()}_${index}.jpg`;
-      return await uploadToR2(blob, filename, "lost_items");
-    });
-
-    return await Promise.all(uploadPromises);
-  };
-
     setLoading(true);
     try {
-      let imageUrls: string[] = [];
-      if (imageUris.length > 0) {
-        imageUrls = await uploadImages(imageUris);
-      }
+      // Upload images to Cloudflare
+      const uploadPromises = imageUris.map((uri) =>
+        uploadToCloudflare(uri, "lost_items", user!.uid),
+      );
+      const imageUrls = await Promise.all(uploadPromises);
 
+      // Save to Firestore
       await addDoc(collection(db, "lostItems"), {
         userId: user?.uid,
         userEmail: user?.email,
@@ -174,28 +172,20 @@ export default function ReportLostScreen() {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       style={styles.container}
     >
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => router.back()}
-        >
-          <Text style={styles.backButtonText}>←</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Report Lost Item</Text>
-      </View>
-
       <ScrollView style={styles.content}>
+        <Text style={styles.label}>Item Name *</Text>
         <TextInput
           style={styles.input}
-          placeholder="Item Name *"
+          placeholder="e.g., iPhone 14 Pro"
           placeholderTextColor="#7E8A99"
           value={itemName}
           onChangeText={setItemName}
         />
 
+        <Text style={styles.label}>Description *</Text>
         <TextInput
           style={[styles.input, styles.textArea]}
-          placeholder="Description (color, brand, features) *"
+          placeholder="Color, brand, distinguishing features..."
           placeholderTextColor="#7E8A99"
           value={description}
           onChangeText={setDescription}
@@ -203,17 +193,19 @@ export default function ReportLostScreen() {
           numberOfLines={4}
         />
 
+        <Text style={styles.label}>Location Lost *</Text>
         <TextInput
           style={styles.input}
-          placeholder="Location Lost (e.g., park, street) *"
+          placeholder="e.g., Central Park, 5th Avenue"
           placeholderTextColor="#7E8A99"
           value={location}
           onChangeText={setLocation}
         />
 
+        <Text style={styles.label}>Date Lost (DD-MM-YYYY)</Text>
         <TextInput
           style={styles.input}
-          placeholder="Date Lost (DD-MM-YYYY)"
+          placeholder="DD-MM-YYYY"
           placeholderTextColor="#7E8A99"
           value={dateLost}
           onChangeText={(text) => setDateLost(formatDate(text))}
@@ -221,9 +213,10 @@ export default function ReportLostScreen() {
           maxLength={10}
         />
 
+        <Text style={styles.label}>Contact Phone *</Text>
         <TextInput
           style={styles.input}
-          placeholder="Contact Phone (+92XXXXXXXXXX) *"
+          placeholder="+92XXXXXXXXXX"
           placeholderTextColor="#7E8A99"
           value={contactPhone}
           onChangeText={(text) => setContactPhone(formatPhone(text))}
@@ -231,9 +224,10 @@ export default function ReportLostScreen() {
           maxLength={13}
         />
 
+        <Text style={styles.label}>Contact Email (Optional)</Text>
         <TextInput
           style={styles.input}
-          placeholder="Contact Email (Optional)"
+          placeholder="your@email.com"
           placeholderTextColor="#7E8A99"
           value={contactEmail}
           onChangeText={setContactEmail}
@@ -241,6 +235,7 @@ export default function ReportLostScreen() {
           autoCapitalize="none"
         />
 
+        <Text style={styles.label}>Photos * (Minimum 2, Maximum 3)</Text>
         <View style={styles.imagesContainer}>
           {imageUris.map((uri, index) => (
             <View key={index} style={styles.imageWrapper}>
@@ -262,7 +257,7 @@ export default function ReportLostScreen() {
         >
           <Text style={styles.imageButtonText}>
             {imageUris.length === 0
-              ? "Add Photos (Max 3)"
+              ? "Add Photos (Min 2)"
               : `Add More (${imageUris.length}/3)`}
           </Text>
         </TouchableOpacity>
@@ -289,34 +284,22 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#1A1D26",
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingTop: 60,
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-  },
-  backButton: {
-    marginRight: 20,
-  },
-  backButtonText: {
-    color: "#FFFFFF",
-    fontSize: 28,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: "bold",
-    color: "#FFFFFF",
-  },
   content: {
     flex: 1,
-    paddingHorizontal: 28,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+  },
+  label: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#FFFFFF",
+    marginBottom: 8,
+    marginTop: 16,
   },
   input: {
     backgroundColor: "#2D3340",
     borderRadius: 12,
-    padding: 18,
-    marginBottom: 16,
+    padding: 16,
     color: "#FFFFFF",
     fontSize: 16,
   },
@@ -327,7 +310,7 @@ const styles = StyleSheet.create({
   imagesContainer: {
     flexDirection: "row",
     flexWrap: "wrap",
-    marginBottom: 16,
+    marginTop: 8,
   },
   imageWrapper: {
     position: "relative",
@@ -352,30 +335,30 @@ const styles = StyleSheet.create({
   },
   removeButtonText: {
     color: "#FFFFFF",
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: "bold",
   },
   imageButton: {
     backgroundColor: "#2D3340",
     borderRadius: 12,
-    padding: 18,
+    padding: 16,
     alignItems: "center",
-    marginBottom: 16,
-    borderWidth: 1,
+    marginTop: 16,
+    borderWidth: 2,
     borderColor: "#1E90FF",
     borderStyle: "dashed",
   },
   imageButtonText: {
     color: "#1E90FF",
     fontSize: 16,
-    fontWeight: "500",
+    fontWeight: "600",
   },
   submitButton: {
     backgroundColor: "#1E90FF",
     borderRadius: 12,
     padding: 18,
     alignItems: "center",
-    marginBottom: 40,
+    marginTop: 24,
   },
   submitButtonText: {
     color: "#FFFFFF",

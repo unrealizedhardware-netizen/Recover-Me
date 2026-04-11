@@ -3,7 +3,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { ActivityIndicator, View } from 'react-native';
 
 export default function AuthLayout() {
-  const { user, loading } = useAuth();
+  const { user, loading, isAdmin } = useAuth();
 
   if (loading) {
     return (
@@ -14,12 +14,15 @@ export default function AuthLayout() {
   }
 
   if (user) {
+    if (isAdmin) {
+      return <Redirect href="/(admin)/users" />;
+    }
     return <Redirect href="/(tabs)" />;
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="sign-in" />
+    <Stack screenOptions={{ headerShown: false, animation: 'none' }}>
+      <Stack.Screen name="log-in" />
       <Stack.Screen name="sign-up" />
     </Stack>
   );

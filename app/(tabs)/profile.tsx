@@ -1,33 +1,36 @@
+import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
 import { updateProfile } from "firebase/auth";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
-import {
-  deleteObject,
-  getDownloadURL,
-  ref,
-  uploadBytes,
-} from "firebase/storage";
+import { doc, getDoc, setDoc } from "firebase/firestore";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Image,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
-import { ADMIN_EMAIL, db, storage } from "../../constants/firebase";
+import {
+  deleteFromCloudflare,
+  uploadToCloudflare,
+} from "../../constants/cloudflare";
+import { db } from "../../constants/firebase";
 import { useAuth } from "../../contexts/AuthContext";
-import { uploadToR2 } from "../../constants/cloudflare";
+
+interface UserData {
+  firstName: string;
+  lastName: string;
+  email: string;
+  photoURL: string | null;
+}
 
 export default function ProfileScreen() {
   const { user, signOut, deleteAccount } = useAuth();
-  const router = useRouter();
-  const [userData, setUserData] = useState<any>(null);
+  const [userData, setUserData] = useState<UserData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   useEffect(() => {
     loadUserData();
@@ -39,16 +42,22 @@ export default function ProfileScreen() {
     try {
       const userDoc = await getDoc(doc(db, "users", user.uid));
       if (userDoc.exists()) {
-        setUserData(userDoc.data());
+        const data = userDoc.data();
+        setUserData({
+          firstName: data.firstName || "User",
+          lastName: data.lastName || "",
+          email: data.email || user.email || "",
+          photoURL: data.photoURL || null,
+        });
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error loading user data:", error);
     } finally {
       setLoading(false);
     }
   };
 
-  const changeProfilePicture = async () => {
+  const changePhoto = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
 
     if (status !== "granted") {
@@ -60,68 +69,53 @@ export default function ProfileScreen() {
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
+ //     MediaTypeOptions: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.5,
     });
 
     if (!result.canceled && result.assets[0]) {
-      setLoading(true);
+      setUploadingPhoto(true);
       try {
         // Delete old photo if exists
-        if (
-          userData?.photoURL &&
-          !userData.photoURL.includes("googleusercontent.com")
-        ) {
-          try {
-            const oldRef = ref(storage, userData.photoURL);
-            await deleteObject(oldRef);
-          } catch (error) {
-            console.log("No old photo to delete");
-          }
+        if (userData?.photoURL) {
+          await deleteFromCloudflare(userData.photoURL);
         }
 
-        const uploadImages = async (uris: string[]): Promise<string[]> => {
-          const uploadPromises = uris.map(async (uri, index) => {
-            const response = await fetch(uri);
-            const blob = await response.blob();
-            const filename = `${user?.uid}_${Date.now()}_${index}.jpg`;
-            return await uploadToR2(blob, filename, "profile_photos");
-          });
-
-          return await Promise.all(uploadPromises);
-        };
-
         // Upload new photo
-        const response = await fetch(result.assets[0].uri);
-        const blob = await response.blob();
-        const filename = `profile_photos/${user?.uid}.jpg`;
-        const storageRef = ref(storage, filename);
-        await uploadBytes(storageRef, blob);
-        const photoURL = await getDownloadURL(storageRef);
+        const photoURL = await uploadToCloudflare(
+          result.assets[0].uri,
+          "profile_photos",
+          user!.uid,
+        );
 
         // Update Firestore
-        await updateDoc(doc(db, "users", user!.uid), { photoURL });
+        await setDoc(
+          doc(db, "users", user!.uid),
+          { photoURL },
+          { merge: true },
+        );
 
         // Update Auth profile
         await updateProfile(user!, { photoURL });
 
-        setUserData({ ...userData, photoURL });
+        setUserData({ ...userData!, photoURL });
         Alert.alert("Success", "Profile picture updated!");
       } catch (error: any) {
         Alert.alert("Error", error.message);
       } finally {
-        setLoading(false);
+        setUploadingPhoto(false);
       }
     }
   };
 
-  const handleSignOut = () => {
-    Alert.alert("Sign Out", "Are you sure you want to sign out?", [
+  const handleLogOut = () => {
+    Alert.alert("Log Out", "Are you sure you want to log out?", [
       { text: "Cancel", style: "cancel" },
       {
-        text: "Sign Out",
+        text: "Log Out",
         style: "destructive",
         onPress: async () => {
           try {
@@ -137,7 +131,7 @@ export default function ProfileScreen() {
   const handleDeleteAccount = () => {
     Alert.alert(
       "Delete Account",
-      "This will permanently delete your account and all your listings. This action cannot be undone.",
+      "Are you sure you want to permanently delete your account? This will delete all your data including posts and photos. This action cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -155,8 +149,6 @@ export default function ProfileScreen() {
     );
   };
 
-  const isAdmin = user?.email === ADMIN_EMAIL;
-
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
@@ -168,83 +160,60 @@ export default function ProfileScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Profile</Text>
+        <TouchableOpacity onPress={changePhoto} style={styles.photoContainer}>
+          {uploadingPhoto ? (
+            <ActivityIndicator size="large" color="#1E90FF" />
+          ) : userData?.photoURL ? (
+            <Image source={{ uri: userData.photoURL }} style={styles.photo} />
+          ) : (
+            <View style={styles.photoPlaceholder}>
+              <Text style={styles.photoInitial}>
+                {userData?.firstName.charAt(0).toUpperCase()}
+              </Text>
+            </View>
+          )}
+          <View style={styles.photoEditBadge}>
+            <Ionicons name="camera" size={16} color="#FFFFFF" />
+          </View>
+        </TouchableOpacity>
+        <Text style={styles.name}>
+          {userData?.firstName} {userData?.lastName}
+        </Text>
+        <Text style={styles.email}>{userData?.email}</Text>
       </View>
 
-      <ScrollView style={styles.content}>
-        <View style={styles.profileSection}>
-          <TouchableOpacity onPress={changeProfilePicture}>
-            {userData?.photoURL || user?.photoURL ? (
-              <Image
-                source={{ uri: userData?.photoURL || user?.photoURL }}
-                style={styles.avatarImage}
-              />
-            ) : (
-              <View style={styles.avatarContainer}>
-                <Text style={styles.avatarText}>
-                  {(
-                    userData?.firstName?.[0] ||
-                    user?.email?.[0] ||
-                    "?"
-                  ).toUpperCase()}
-                </Text>
-              </View>
-            )}
-            <Text style={styles.changePhotoText}>Tap to change</Text>
-          </TouchableOpacity>
+      <View style={styles.content}>
+        <TouchableOpacity style={styles.menuItem}>
+          <Ionicons name="person-outline" size={24} color="#FFFFFF" />
+          <View style={styles.menuItemText}>
+            <Text style={styles.menuItemTitle}>Name</Text>
+            <Text style={styles.menuItemSubtitle}>
+              {userData?.firstName} {userData?.lastName}
+            </Text>
+          </View>
+        </TouchableOpacity>
 
-          <Text style={styles.nameText}>
-            {userData?.displayName ||
-              `${userData?.firstName} ${userData?.lastName}` ||
-              "User"}
-          </Text>
-          <Text style={styles.emailText}>{user?.email}</Text>
-        </View>
+        <TouchableOpacity style={styles.menuItem}>
+          <Ionicons name="mail-outline" size={24} color="#FFFFFF" />
+          <View style={styles.menuItemText}>
+            <Text style={styles.menuItemTitle}>Email</Text>
+            <Text style={styles.menuItemSubtitle}>{userData?.email}</Text>
+          </View>
+        </TouchableOpacity>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Account</Text>
+        <TouchableOpacity style={styles.logoutButton} onPress={handleLogOut}>
+          <Ionicons name="log-out-outline" size={24} color="#1E90FF" />
+          <Text style={styles.logoutButtonText}>Log Out</Text>
+        </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={() => router.push("/(tabs)/listings")}
-          >
-            <Text style={styles.menuItemText}>My Listings</Text>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-
-          {isAdmin && (
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => router.push("/admin")}
-            >
-              <Text style={styles.menuItemText}>Admin Panel</Text>
-              <Text style={styles.arrow}>›</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Actions</Text>
-
-          <TouchableOpacity style={styles.menuItem} onPress={handleSignOut}>
-            <Text style={styles.menuItemText}>Sign Out</Text>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.menuItem, styles.dangerItem]}
-            onPress={handleDeleteAccount}
-          >
-            <Text style={styles.dangerText}>Delete Account</Text>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Recover Me v1.0.0</Text>
-          <Text style={styles.footerText}>Made with ❤️ for lost items</Text>
-        </View>
-      </ScrollView>
+        <TouchableOpacity
+          style={styles.deleteButton}
+          onPress={handleDeleteAccount}
+        >
+          <Ionicons name="trash-outline" size={24} color="#FF4444" />
+          <Text style={styles.deleteButtonText}>Delete Account</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -261,100 +230,112 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   header: {
-    paddingTop: 60,
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#FFFFFF",
-  },
-  content: {
-    flex: 1,
-  },
-  profileSection: {
     alignItems: "center",
-    paddingVertical: 32,
+    paddingTop: 80,
+    paddingBottom: 40,
   },
-  avatarContainer: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
+  photoContainer: {
+    position: "relative",
+    marginBottom: 16,
+  },
+  photo: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+  },
+  photoPlaceholder: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
     backgroundColor: "#1E90FF",
     justifyContent: "center",
     alignItems: "center",
   },
-  avatarImage: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-  },
-  avatarText: {
-    fontSize: 40,
+  photoInitial: {
+    fontSize: 48,
     fontWeight: "bold",
     color: "#FFFFFF",
   },
-  changePhotoText: {
-    fontSize: 12,
-    color: "#1E90FF",
-    marginTop: 8,
-    textAlign: "center",
+  photoEditBadge: {
+    position: "absolute",
+    bottom: 0,
+    right: 0,
+    backgroundColor: "#1E90FF",
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 3,
+    borderColor: "#1A1D26",
   },
-  nameText: {
-    fontSize: 20,
+  name: {
+    fontSize: 24,
     fontWeight: "bold",
     color: "#FFFFFF",
-    marginTop: 16,
+    marginBottom: 4,
   },
-  emailText: {
+  email: {
     fontSize: 14,
     color: "#7E8A99",
-    marginTop: 4,
   },
-  section: {
+  content: {
     paddingHorizontal: 20,
-    marginBottom: 24,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#7E8A99",
-    marginBottom: 12,
-    textTransform: "uppercase",
   },
   menuItem: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
     backgroundColor: "#2D3340",
     borderRadius: 12,
-    padding: 18,
-    marginBottom: 8,
+    padding: 16,
+    marginBottom: 12,
   },
   menuItemText: {
-    fontSize: 16,
-    color: "#FFFFFF",
+    marginLeft: 16,
+    flex: 1,
   },
-  dangerItem: {
-    backgroundColor: "#2D1F1F",
-  },
-  dangerText: {
-    fontSize: 16,
-    color: "#FF4444",
-  },
-  arrow: {
-    fontSize: 20,
-    color: "#7E8A99",
-  },
-  footer: {
-    alignItems: "center",
-    paddingVertical: 32,
-    paddingBottom: 100,
-  },
-  footerText: {
+  menuItemTitle: {
     fontSize: 12,
     color: "#7E8A99",
     marginBottom: 4,
+  },
+  menuItemSubtitle: {
+    fontSize: 16,
+    color: "#FFFFFF",
+    fontWeight: "500",
+  },
+  logoutButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#2D3340",
+    borderRadius: 12,
+    padding: 18,
+    marginTop: 20,
+    borderWidth: 1,
+    borderColor: "#1E90FF",
+  },
+  logoutButtonText: {
+    fontSize: 16,
+    fontWeight: "bold",
+    color: "#1E90FF",
+    marginLeft: 8,
+  },
+  deleteButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#2D3340",
+    borderRadius: 12,
+    padding: 18,
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: "#FF4444",
+  },
+  deleteButtonText: {
+    fontSize: 16,
+    fontWeight: "bold",
+    color: "#FF4444",
+    marginLeft: 8,
   },
 });

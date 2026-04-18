@@ -3,18 +3,19 @@ import { useRouter } from "expo-router";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
+import SafeAreaScreen from "../components/SafeAreaScreen";
 import { uploadToCloudflare } from "../constants/cloudflare";
 import { db } from "../constants/firebase";
 import { useAuth } from "../contexts/AuthContext";
@@ -25,7 +26,6 @@ export default function ReportLostScreen() {
   const [location, setLocation] = useState("");
   const [dateLost, setDateLost] = useState("");
   const [contactPhone, setContactPhone] = useState("");
-  const [contactEmail, setContactEmail] = useState("");
   const [imageUris, setImageUris] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const { user } = useAuth();
@@ -49,22 +49,33 @@ export default function ReportLostScreen() {
     return formatted;
   };
 
-  // Format phone to +92XXXXXXXXXX
+  // Format phone to 03xx-xxxxxxx
   const formatPhone = (text: string) => {
     const cleaned = text.replace(/\D/g, "");
     if (cleaned.startsWith("0")) {
-      return "+92" + cleaned.slice(1);
+      const number = cleaned.slice(1);
+      if (number.length >= 3) {
+        return "0" + number.slice(0, 3) + "-" + number.slice(3, 10);
+      }
+      return "0" + number;
     } else if (cleaned.startsWith("92")) {
-      return "+" + cleaned;
+      const number = cleaned.slice(2);
+      if (number.length >= 3) {
+        return "0" + number.slice(0, 3) + "-" + number.slice(3, 10);
+      }
+      return "0" + number;
     } else {
-      return "+92" + cleaned;
+      if (cleaned.length >= 3) {
+        return "0" + cleaned.slice(0, 3) + "-" + cleaned.slice(3, 10);
+      }
+      return "0" + cleaned;
     }
   };
 
   // Validate phone number
   const validatePhone = (phone: string) => {
     const cleaned = phone.replace(/\D/g, "");
-    return cleaned.length === 12 && cleaned.startsWith("92");
+    return cleaned.length === 11 && cleaned.startsWith("03");
   };
 
   // Pick images from gallery
@@ -85,8 +96,8 @@ export default function ReportLostScreen() {
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-  //    MediaTypeOptions: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ["images"],
+      //    MediaTypeOptions: ImagePicker.MediaTypeOptions.Images,
       allowsMultipleSelection: true,
       selectionLimit: 3 - imageUris.length,
       quality: 0.7,
@@ -122,7 +133,7 @@ export default function ReportLostScreen() {
 
     // Validate phone
     if (!validatePhone(contactPhone)) {
-      Alert.alert("Error", "Phone number must be in format: +92XXXXXXXXXX");
+      Alert.alert("Error", "Phone number must be in format: 03xx-xxxxxxx");
       return;
     }
 
@@ -151,7 +162,6 @@ export default function ReportLostScreen() {
           dateLost ||
           new Date().toLocaleDateString("en-GB").replace(/\//g, "-"),
         contactPhone,
-        contactEmail: contactEmail || "",
         imageUrls,
         status: "active",
         createdAt: serverTimestamp(),
@@ -168,114 +178,104 @@ export default function ReportLostScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={styles.container}
-    >
-      <ScrollView style={styles.content}>
-        <Text style={styles.label}>Item Name *</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="e.g., iPhone 14 Pro"
-          placeholderTextColor="#7E8A99"
-          value={itemName}
-          onChangeText={setItemName}
-        />
+    <SafeAreaScreen>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.container}
+      >
+        <ScrollView style={styles.content}>
+          <Text style={styles.label}>Item Name *</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="e.g., iPhone 14 Pro"
+            placeholderTextColor="#7E8A99"
+            value={itemName}
+            onChangeText={setItemName}
+          />
 
-        <Text style={styles.label}>Description *</Text>
-        <TextInput
-          style={[styles.input, styles.textArea]}
-          placeholder="Color, brand, distinguishing features..."
-          placeholderTextColor="#7E8A99"
-          value={description}
-          onChangeText={setDescription}
-          multiline
-          numberOfLines={4}
-        />
+          <Text style={styles.label}>Description *</Text>
+          <TextInput
+            style={[styles.input, styles.textArea]}
+            placeholder="Color, brand, distinguishing features..."
+            placeholderTextColor="#7E8A99"
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            numberOfLines={4}
+          />
 
-        <Text style={styles.label}>Location Lost *</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="e.g., Central Park, 5th Avenue"
-          placeholderTextColor="#7E8A99"
-          value={location}
-          onChangeText={setLocation}
-        />
+          <Text style={styles.label}>Location Lost *</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="e.g., Central Park, 5th Avenue"
+            placeholderTextColor="#7E8A99"
+            value={location}
+            onChangeText={setLocation}
+          />
 
-        <Text style={styles.label}>Date Lost (DD-MM-YYYY)</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="DD-MM-YYYY"
-          placeholderTextColor="#7E8A99"
-          value={dateLost}
-          onChangeText={(text) => setDateLost(formatDate(text))}
-          keyboardType="numeric"
-          maxLength={10}
-        />
+          <Text style={styles.label}>Date Lost (DD-MM-YYYY)</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="DD-MM-YYYY"
+            placeholderTextColor="#7E8A99"
+            value={dateLost}
+            onChangeText={(text) => setDateLost(formatDate(text))}
+            keyboardType="numeric"
+            maxLength={10}
+          />
 
-        <Text style={styles.label}>Contact Phone *</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="+92XXXXXXXXXX"
-          placeholderTextColor="#7E8A99"
-          value={contactPhone}
-          onChangeText={(text) => setContactPhone(formatPhone(text))}
-          keyboardType="phone-pad"
-          maxLength={13}
-        />
+          <Text style={styles.label}>Contact Phone *</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="03xx-xxxxxxx"
+            placeholderTextColor="#7E8A99"
+            value={contactPhone}
+            onChangeText={(text) => setContactPhone(formatPhone(text))}
+            keyboardType="phone-pad"
+            maxLength={12}
+          />
 
-        <Text style={styles.label}>Contact Email (Optional)</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="your@email.com"
-          placeholderTextColor="#7E8A99"
-          value={contactEmail}
-          onChangeText={setContactEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-        />
+          <Text style={styles.label}>Photos * (Minimum 2, Maximum 3)</Text>
+          <View style={styles.imagesContainer}>
+            {imageUris.map((uri, index) => (
+              <View key={index} style={styles.imageWrapper}>
+                <Image source={{ uri }} style={styles.previewImage} />
+                <TouchableOpacity
+                  style={styles.removeButton}
+                  onPress={() => removeImage(index)}
+                >
+                  <Text style={styles.removeButtonText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </View>
 
-        <Text style={styles.label}>Photos * (Minimum 2, Maximum 3)</Text>
-        <View style={styles.imagesContainer}>
-          {imageUris.map((uri, index) => (
-            <View key={index} style={styles.imageWrapper}>
-              <Image source={{ uri }} style={styles.previewImage} />
-              <TouchableOpacity
-                style={styles.removeButton}
-                onPress={() => removeImage(index)}
-              >
-                <Text style={styles.removeButtonText}>✕</Text>
-              </TouchableOpacity>
-            </View>
-          ))}
-        </View>
+          <TouchableOpacity
+            style={styles.imageButton}
+            onPress={pickImages}
+            disabled={imageUris.length >= 3}
+          >
+            <Text style={styles.imageButtonText}>
+              {imageUris.length === 0
+                ? "Add Photos (Min 2)"
+                : `Add More (${imageUris.length}/3)`}
+            </Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.imageButton}
-          onPress={pickImages}
-          disabled={imageUris.length >= 3}
-        >
-          <Text style={styles.imageButtonText}>
-            {imageUris.length === 0
-              ? "Add Photos (Min 2)"
-              : `Add More (${imageUris.length}/3)`}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.submitButton}
-          onPress={handleSubmit}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.submitButtonText}>Submit Report</Text>
-          )}
-        </TouchableOpacity>
-        <View style={{ height: 40 }} />
-      </ScrollView>
-    </KeyboardAvoidingView>
+          <TouchableOpacity
+            style={styles.submitButton}
+            onPress={handleSubmit}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.submitButtonText}>Submit Report</Text>
+            )}
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaScreen>
   );
 }
 

@@ -144,18 +144,13 @@
 //   }
 // }
 
-
-
-
-
-
-
 import {
-  S3Client,
-  PutObjectCommand,
   DeleteObjectCommand,
   ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
 } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import "react-native-get-random-values";
 
 // Cloudflare R2 Configuration
@@ -163,8 +158,12 @@ const R2_ACCOUNT_ID = process.env.EXPO_PUBLIC_R2_ACCOUNT_ID || "";
 const R2_ACCESS_KEY = process.env.EXPO_PUBLIC_R2_ACCESS_KEY || "";
 const R2_SECRET_KEY = process.env.EXPO_PUBLIC_R2_SECRET_KEY || "";
 const R2_BUCKET_NAME = process.env.EXPO_PUBLIC_R2_BUCKET_NAME || "";
+const R2_PUBLIC_URL =
+  process.env.EXPO_PUBLIC_R2_PUBLIC_URL?.replace(/\/$/, "") ||
+  `https://${R2_BUCKET_NAME}.${R2_ACCOUNT_ID}.r2.dev`;
 
 console.log("🔧 R2 Config Loaded:");
+console.log("Public URL:", R2_PUBLIC_URL ? "✅ Set" : "❌ Missing");
 console.log("Account ID:", R2_ACCOUNT_ID ? "✅ Set" : "❌ Missing");
 console.log("Access Key:", R2_ACCESS_KEY ? "✅ Set" : "❌ Missing");
 console.log("Secret Key:", R2_SECRET_KEY ? "✅ Set" : "❌ Missing");
@@ -180,20 +179,28 @@ const s3Client = new S3Client({
   },
 });
 
-/**
- * Convert URI → ArrayBuffer (React Native compatible)
- */
-async function getArrayBufferFromUri(uri: string): Promise<ArrayBuffer> {
+async function fetchArrayBuffer(
+  uri: string,
+): Promise<{ arrayBuffer: ArrayBuffer; contentType: string | null }> {
   const response = await fetch(uri);
   if (!response.ok) {
     throw new Error(`Failed to fetch image: ${response.status}`);
   }
 
-  const blob = await response.blob();
+  const contentType = response.headers.get("content-type");
+  const arrayBuffer = await response.arrayBuffer();
+  return { arrayBuffer, contentType };
+}
 
-  // ✅ FIX: RN compatible conversion
-  const arrayBuffer = await new Response(blob).arrayBuffer();
-  return arrayBuffer;
+function getContentTypeFromUri(uri: string): string {
+  const normalized = uri.split("?")[0].toLowerCase();
+  if (normalized.endsWith(".png")) return "image/png";
+  if (normalized.endsWith(".webp")) return "image/webp";
+  if (normalized.endsWith(".gif")) return "image/gif";
+  if (normalized.endsWith(".bmp")) return "image/bmp";
+  if (normalized.endsWith(".heic") || normalized.endsWith(".heif"))
+    return "image/heic";
+  return "image/jpeg";
 }
 
 /**
@@ -211,7 +218,8 @@ export async function uploadToCloudflare(
     console.log("User ID:", userId);
 
     // Step 1: Convert image
-    const arrayBuffer = await getArrayBufferFromUri(uri);
+    const { arrayBuffer, contentType: responseType } =
+      await fetchArrayBuffer(uri);
 
     // Step 2: Generate filename
     const timestamp = Date.now();
@@ -220,21 +228,36 @@ export async function uploadToCloudflare(
 
     console.log("📁 Filename:", filename);
 
-    // Step 3: Upload
+    const contentType = responseType || getContentTypeFromUri(uri);
+
+    // Step 3: Sign a PUT URL for R2 and upload with fetch
     const command = new PutObjectCommand({
       Bucket: R2_BUCKET_NAME,
       Key: filename,
-      Body: arrayBuffer,
-      ContentType: "image/jpeg",
+      ContentType: contentType,
     });
 
-    console.log("⬆️ Uploading to R2...");
-    const result = await s3Client.send(command);
+    const signedUrl = await getSignedUrl(s3Client, command, {
+      expiresIn: 3600,
+    });
 
-    console.log("✅ Upload response:", result.$metadata.httpStatusCode);
+    console.log("⬆️ Uploading to R2 with signed URL");
+    const response = await fetch(signedUrl, {
+      method: "PUT",
+      headers: {
+        "Content-Type": contentType,
+      },
+      body: new Uint8Array(arrayBuffer),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Upload failed with status ${response.status}`);
+    }
+
+    console.log("✅ Upload response status:", response.status);
 
     // Step 4: Public URL
-    const publicUrl = `https://pub-${R2_ACCOUNT_ID.substring(0, 12)}.r2.dev/${filename}`;
+    const publicUrl = `${R2_PUBLIC_URL}/${filename}`;
     console.log("🌐 Public URL:", publicUrl);
 
     return publicUrl;

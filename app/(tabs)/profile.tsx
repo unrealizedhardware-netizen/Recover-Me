@@ -4,17 +4,18 @@ import { updateProfile } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    Image,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import {
-  deleteFromCloudflare,
-  uploadToCloudflare,
+    deleteFromCloudflare,
+    uploadToCloudflare,
 } from "../../constants/cloudflare";
 import { db } from "../../constants/firebase";
 import { useAuth } from "../../contexts/AuthContext";
@@ -69,8 +70,8 @@ export default function ProfileScreen() {
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
- //     MediaTypeOptions: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ["images"],
+      //     MediaTypeOptions: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.5,
@@ -158,7 +159,11 @@ export default function ProfileScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.scrollContent}
+      showsVerticalScrollIndicator={false}
+    >
       <View style={styles.header}>
         <TouchableOpacity onPress={changePhoto} style={styles.photoContainer}>
           {uploadingPhoto ? (
@@ -214,7 +219,7 @@ export default function ProfileScreen() {
           <Text style={styles.deleteButtonText}>Delete Account</Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -222,6 +227,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#1A1D26",
+  },
+  scrollContent: {
+    paddingBottom: 120,
   },
   loadingContainer: {
     flex: 1,

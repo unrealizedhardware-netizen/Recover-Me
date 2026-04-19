@@ -15,12 +15,14 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import SafeAreaScreen from "../components/SafeAreaScreen";
 import { uploadToCloudflare } from "../constants/cloudflare";
 import { db } from "../constants/firebase";
 import { useAuth } from "../contexts/AuthContext";
 
 export default function ReportFoundScreen() {
+  const insets = useSafeAreaInsets();
   const [itemDescription, setItemDescription] = useState("");
   const [locationFound, setLocationFound] = useState("");
   const [contactPhone, setContactPhone] = useState("");
@@ -146,7 +148,14 @@ export default function ReportFoundScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.container}
       >
-        <ScrollView style={styles.content}>
+        <ScrollView
+          style={styles.content}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: insets.bottom + 80 },
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
           <Text style={styles.label}>Item Description *</Text>
           <TextInput
             style={[styles.input, styles.textArea]}
@@ -295,6 +304,9 @@ const styles = StyleSheet.create({
     color: "#1E90FF",
     fontSize: 16,
     fontWeight: "600",
+  },
+  scrollContent: {
+    paddingBottom: 80,
   },
   submitButton: {
     backgroundColor: "#1E90FF",

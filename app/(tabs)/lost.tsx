@@ -1,18 +1,25 @@
-import React, { useState, useEffect } from 'react';
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  TouchableOpacity,
-  Image,
-  TextInput,
-  ActivityIndicator,
-} from 'react-native';
-import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
-import { db } from '../../constants/firebase';
-import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+    collection,
+    onSnapshot,
+    orderBy,
+    query,
+    where,
+} from "firebase/firestore";
+import React, { useEffect, useState } from "react";
+import {
+    ActivityIndicator,
+    FlatList,
+    Image,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
+} from "react-native";
+import { db } from "../../constants/firebase";
+import { useAuth } from "../../contexts/AuthContext";
 
 interface LostItem {
   id: string;
@@ -23,49 +30,61 @@ interface LostItem {
 }
 
 export default function LostItemsScreen() {
+  const { user, loading: authLoading } = useAuth();
   const [items, setItems] = useState<LostItem[]>([]);
   const [filteredItems, setFilteredItems] = useState<LostItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState("");
   const router = useRouter();
 
   useEffect(() => {
+    if (!user) return;
+
     const q = query(
-      collection(db, 'lostItems'),
-      where('status', '==', 'active'),
-      orderBy('createdAt', 'desc')
+      collection(db, "lostItems"),
+      where("userId", "==", user.uid),
+      where("status", "==", "active"),
+      orderBy("createdAt", "desc"),
     );
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const itemsData = snapshot.docs.map(doc => ({
-        id: doc.id,
-        itemName: doc.data().itemName || 'Untitled',
-        location: doc.data().location || 'Unknown',
-        imageUrls: doc.data().imageUrls || [],
-        createdAt: doc.data().createdAt,
-      }));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const itemsData = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          itemName: doc.data().itemName || "Untitled",
+          location: doc.data().location || "Unknown",
+          imageUrls: doc.data().imageUrls || [],
+          createdAt: doc.data().createdAt,
+        }));
 
-      setItems(itemsData);
-      setFilteredItems(itemsData);
-      setLoading(false);
-    });
+        setItems(itemsData);
+        setFilteredItems(itemsData);
+        setLoading(false);
+      },
+      (error) => {
+        console.error("Firestore lostItems listener error:", error);
+        setLoading(false);
+      },
+    );
 
     return () => unsubscribe();
-  }, []);
+  }, [user]);
 
   useEffect(() => {
-    if (searchQuery.trim() === '') {
+    if (searchQuery.trim() === "") {
       setFilteredItems(items);
     } else {
-      const filtered = items.filter(item =>
-        item.itemName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.location.toLowerCase().includes(searchQuery.toLowerCase())
+      const filtered = items.filter(
+        (item) =>
+          item.itemName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          item.location.toLowerCase().includes(searchQuery.toLowerCase()),
       );
       setFilteredItems(filtered);
     }
   }, [searchQuery, items]);
 
-  if (loading) {
+  if (authLoading || loading) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#1E90FF" />
@@ -79,13 +98,19 @@ export default function LostItemsScreen() {
         <Text style={styles.headerTitle}>Lost Items</Text>
         <TouchableOpacity
           style={styles.addButton}
-          onPress={() => router.push('/report-lost')}>
+          onPress={() => router.push("/report-lost")}
+        >
           <Ionicons name="add" size={24} color="#FFFFFF" />
         </TouchableOpacity>
       </View>
 
       <View style={styles.searchContainer}>
-        <Ionicons name="search" size={20} color="#7E8A99" style={styles.searchIcon} />
+        <Ionicons
+          name="search"
+          size={20}
+          color="#7E8A99"
+          style={styles.searchIcon}
+        />
         <TextInput
           style={styles.searchInput}
           placeholder="Search lost items..."
@@ -101,30 +126,39 @@ export default function LostItemsScreen() {
         renderItem={({ item }) => (
           <TouchableOpacity
             style={styles.itemCard}
-            onPress={() => router.push({
-              pathname: '/item-details',
-              params: { itemId: item.id, type: 'lost' }
-            })}>
+            onPress={() =>
+              router.push({
+                pathname: "/item-details",
+                params: { itemId: item.id, type: "lost" },
+              })
+            }
+          >
             {item.imageUrls[0] ? (
-              <Image source={{ uri: item.imageUrls[0] }} style={styles.itemImage} />
+              <Image
+                source={{ uri: item.imageUrls[0] }}
+                style={styles.itemImage}
+              />
             ) : (
               <View style={[styles.itemImage, styles.placeholderImage]}>
                 <Ionicons name="image-outline" size={40} color="#7E8A99" />
               </View>
             )}
             <View style={styles.itemInfo}>
-              <Text style={styles.itemTitle} numberOfLines={1}>{item.itemName}</Text>
+              <Text style={styles.itemTitle} numberOfLines={1}>
+                {item.itemName}
+              </Text>
               <Text style={styles.itemLocation} numberOfLines={1}>
-                <Ionicons name="location-outline" size={12} color="#7E8A99" /> {item.location}
+                <Ionicons name="location-outline" size={12} color="#7E8A99" />{" "}
+                {item.location}
               </Text>
             </View>
           </TouchableOpacity>
         )}
-        keyExtractor={item => item.id}
+        keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={
           <Text style={styles.emptyText}>
-            {searchQuery ? 'No lost items found' : 'No lost items reported yet'}
+            {searchQuery ? "No lost items found" : "No lost items reported yet"}
           </Text>
         }
       />
@@ -135,39 +169,39 @@ export default function LostItemsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1A1D26',
+    backgroundColor: "#1A1D26",
   },
   loadingContainer: {
     flex: 1,
-    backgroundColor: '#1A1D26',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "#1A1D26",
+    justifyContent: "center",
+    alignItems: "center",
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     paddingHorizontal: 20,
     paddingTop: 60,
     paddingBottom: 20,
   },
   headerTitle: {
     fontSize: 24,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+    fontWeight: "bold",
+    color: "#FFFFFF",
   },
   addButton: {
-    backgroundColor: '#1E90FF',
+    backgroundColor: "#1E90FF",
     width: 40,
     height: 40,
     borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
   },
   searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#2D3340',
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#2D3340",
     borderRadius: 12,
     marginHorizontal: 20,
     marginBottom: 20,
@@ -179,7 +213,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     padding: 14,
-    color: '#FFFFFF',
+    color: "#FFFFFF",
     fontSize: 16,
   },
   listContent: {
@@ -187,37 +221,37 @@ const styles = StyleSheet.create({
     paddingBottom: 100,
   },
   itemCard: {
-    width: '50%',
+    width: "50%",
     padding: 8,
   },
   itemImage: {
-    width: '100%',
+    width: "100%",
     height: 150,
     borderRadius: 12,
-    backgroundColor: '#2D3340',
+    backgroundColor: "#2D3340",
   },
   placeholderImage: {
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
   },
   itemInfo: {
     marginTop: 8,
   },
   itemTitle: {
     fontSize: 14,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+    fontWeight: "bold",
+    color: "#FFFFFF",
     marginBottom: 4,
   },
   itemLocation: {
     fontSize: 12,
-    color: '#7E8A99',
+    color: "#7E8A99",
   },
   emptyText: {
-    textAlign: 'center',
-    color: '#7E8A99',
+    textAlign: "center",
+    color: "#7E8A99",
     fontSize: 16,
     marginTop: 40,
-    width: '100%',
+    width: "100%",
   },
 });

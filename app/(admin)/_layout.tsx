@@ -1,10 +1,16 @@
+// app/(admin)/_layout.tsx
+// ✅ FIX #1: Added safe area support in admin mode (same as normal mode)
+
 import { Tabs, Redirect } from 'expo-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { ActivityIndicator, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function AdminLayout() {
   const { user, loading, isAdmin } = useAuth();
+  // ✅ FIX #1: Use safe area insets — same as the normal (tabs) layout
+  const insets = useSafeAreaInsets();
 
   if (loading) {
     return (
@@ -26,15 +32,21 @@ export default function AdminLayout() {
           backgroundColor: '#1A1D26',
           borderTopWidth: 1,
           borderTopColor: '#2D3340',
-          height: 60,
-          paddingBottom: 8,
+          // ✅ FIX #1: Respect device safe area bottom inset (notch/home bar)
+          height: 60 + insets.bottom,
+          paddingBottom: insets.bottom,
           paddingTop: 8,
+          paddingHorizontal: 0,
         },
         tabBarActiveTintColor: '#1E90FF',
         tabBarInactiveTintColor: '#7E8A99',
         tabBarLabelStyle: {
           fontSize: 12,
           fontWeight: '600',
+        },
+        // ✅ FIX #1: Prevent content from being hidden behind the tab bar
+        sceneContainerStyle: {
+          paddingBottom: insets.bottom,
         },
       }}>
       <Tabs.Screen

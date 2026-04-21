@@ -1,3 +1,8 @@
+// app/(admin)/posts.tsx  (rename from index.tsx to posts.tsx OR keep as index.tsx — 
+//  the _layout already references "posts" in the tab, so rename your file accordingly)
+// ✅ FIX #1: Added safe area padding
+// ✅ FIX #6: Added Cloudflare image deletion when admin deletes a report
+
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -5,97 +10,93 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  Alert,
-  TextInput,
-  ActivityIndicator,
   Image,
+  Alert,
+  ActivityIndicator,
+  TextInput,
 } from 'react-native';
-import { collection, query, getDocs, deleteDoc, doc, orderBy } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc, deleteDoc } from 'firebase/firestore';
 import { db } from '../../constants/firebase';
 import { deleteFromCloudflare } from '../../constants/cloudflare';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-
-interface Post {
+interface Item {
   id: string;
-  type: 'lost' | 'found';
-  title: string;
+  itemName?: string;
+  itemDescription?: string;
   userEmail: string;
-  imageUrls: string[];
+  imageUrls?: string[];
   createdAt: any;
 }
 
 export default function AdminPostsScreen() {
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [filteredPosts, setFilteredPosts] = useState<Post[]>([]);
+  const [activeTab, setActiveTab] = useState<'lost' | 'found'>('lost');
+  const [lostItems, setLostItems] = useState<Item[]>([]);
+  const [foundItems, setFoundItems] = useState<Item[]>([]);
+  const [filteredItems, setFilteredItems] = useState<Item[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
-  const [totalPosts, setTotalPosts] = useState(0);
   const router = useRouter();
+  // ✅ FIX #1
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
-    loadPosts();
+    const lostQuery = query(
+      collection(db, 'lostItems'),
+      orderBy('createdAt', 'desc')
+    );
+
+    const foundQuery = query(
+      collection(db, 'foundItems'),
+      orderBy('createdAt', 'desc')
+    );
+
+    const unsubscribeLost = onSnapshot(lostQuery, (snapshot) => {
+      const items = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data(),
+      })) as Item[];
+      setLostItems(items);
+      setLoading(false);
+    });
+
+    const unsubscribeFound = onSnapshot(foundQuery, (snapshot) => {
+      const items = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data(),
+      })) as Item[];
+      setFoundItems(items);
+    });
+
+    return () => {
+      unsubscribeLost();
+      unsubscribeFound();
+    };
   }, []);
 
   useEffect(() => {
+    const currentItems = activeTab === 'lost' ? lostItems : foundItems;
+    
     if (searchQuery.trim() === '') {
-      setFilteredPosts(posts);
+      setFilteredItems(currentItems);
     } else {
-      const filtered = posts.filter(post =>
-        post.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        post.userEmail.toLowerCase().includes(searchQuery.toLowerCase())
-      );
-      setFilteredPosts(filtered);
+      const filtered = currentItems.filter(item => {
+        const title = item.itemName || item.itemDescription || '';
+        return (
+          title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          item.userEmail?.toLowerCase().includes(searchQuery.toLowerCase())
+        );
+      });
+      setFilteredItems(filtered);
     }
-  }, [searchQuery, posts]);
+  }, [searchQuery, lostItems, foundItems, activeTab]);
 
-  const loadPosts = async () => {
-    setLoading(true);
-    try {
-      const lostQuery = query(collection(db, 'lostItems'), orderBy('createdAt', 'desc'));
-      const foundQuery = query(collection(db, 'foundItems'), orderBy('createdAt', 'desc'));
-
-      const [lostSnapshot, foundSnapshot] = await Promise.all([
-        getDocs(lostQuery),
-        getDocs(foundQuery)
-      ]);
-
-      const lostPosts: Post[] = lostSnapshot.docs.map(doc => ({
-        id: doc.id,
-        type: 'lost',
-        title: doc.data().itemName || 'Untitled',
-        userEmail: doc.data().userEmail || 'Unknown',
-        imageUrls: doc.data().imageUrls || [],
-        createdAt: doc.data().createdAt,
-      }));
-
-      const foundPosts: Post[] = foundSnapshot.docs.map(doc => ({
-        id: doc.id,
-        type: 'found',
-        title: doc.data().itemDescription || 'Untitled',
-        userEmail: doc.data().userEmail || 'Unknown',
-        imageUrls: doc.data().imageUrls || [],
-        createdAt: doc.data().createdAt,
-      }));
-
-      const allPosts = [...lostPosts, ...foundPosts].sort((a, b) =>
-        b.createdAt?.toMillis() - a.createdAt?.toMillis()
-      );
-
-      setPosts(allPosts);
-      setFilteredPosts(allPosts);
-      setTotalPosts(allPosts.length);
-    } catch (error: any) {
-      Alert.alert('Error', error.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const deletePost = async (postId: string, type: 'lost' | 'found', title: string, imageUrls: string[]) => {
+  // ✅ FIX #6: Admin delete now also removes images from Cloudflare
+  const handleDelete = (item: Item, type: 'lost' | 'found') => {
     Alert.alert(
-      'Delete Post',
-      `Are you sure you want to delete "${title}"?`,
+      'Delete Report',
+      'Are you sure you want to delete this report? This will also delete the associated images.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -104,19 +105,21 @@ export default function AdminPostsScreen() {
           onPress: async () => {
             try {
               const collectionName = type === 'lost' ? 'lostItems' : 'foundItems';
-              await deleteDoc(doc(db, collectionName, postId));
+              await deleteDoc(doc(db, collectionName, item.id));
 
-              for (const url of imageUrls) {
-                await deleteFromCloudflare(url);
+              // ✅ FIX #6: Delete images from Cloudflare too
+              if (item.imageUrls && item.imageUrls.length > 0) {
+                for (const url of item.imageUrls) {
+                  await deleteFromCloudflare(url);
+                }
               }
 
-              Alert.alert('Success', 'Post deleted successfully');
-              loadPosts();
+              Alert.alert('Success', 'Report deleted successfully');
             } catch (error: any) {
               Alert.alert('Error', error.message);
             }
-          }
-        }
+          },
+        },
       ]
     );
   };
@@ -131,165 +134,124 @@ export default function AdminPostsScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Posts Management</Text>
-        <Text style={styles.headerSubtitle}>Total Posts: {totalPosts}</Text>
+      {/* ✅ FIX #1: Safe area top padding */}
+      <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
+        <Text style={styles.title}>All Reports</Text>
       </View>
 
       <View style={styles.searchContainer}>
-        <Ionicons name="search" size={20} color="#7E8A99" style={styles.searchIcon} />
+        <Text style={styles.searchIcon}>🔍</Text>
         <TextInput
           style={styles.searchInput}
-          placeholder="Search posts..."
+          placeholder="Search reports..."
           placeholderTextColor="#7E8A99"
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
       </View>
 
+      <View style={styles.stats}>
+        <View style={styles.statCard}>
+          <Text style={styles.statNumber}>{lostItems.length}</Text>
+          <Text style={styles.statLabel}>Lost Items</Text>
+        </View>
+        <View style={styles.statCard}>
+          <Text style={styles.statNumber}>{foundItems.length}</Text>
+          <Text style={styles.statLabel}>Found Items</Text>
+        </View>
+      </View>
+
+      <View style={styles.tabs}>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'lost' && styles.activeTab]}
+          onPress={() => setActiveTab('lost')}>
+          <Text style={[styles.tabText, activeTab === 'lost' && styles.activeTabText]}>
+            Lost Reports
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'found' && styles.activeTab]}
+          onPress={() => setActiveTab('found')}>
+          <Text style={[styles.tabText, activeTab === 'found' && styles.activeTabText]}>
+            Found Reports
+          </Text>
+        </TouchableOpacity>
+      </View>
+
       <FlatList
-        data={filteredPosts}
-        keyExtractor={item => `${item.type}-${item.id}`}
+        data={filteredItems}
         renderItem={({ item }) => (
-          <View style={styles.postCard}>
-            {item.imageUrls[0] && (
-              <Image source={{ uri: item.imageUrls[0] }} style={styles.postImage} />
-            )}
-            <View style={styles.postInfo}>
-              <View style={styles.postBadge}>
-                <Text style={styles.postBadgeText}>{item.type.toUpperCase()}</Text>
+          <View style={styles.listItem}>
+            {item.imageUrls && item.imageUrls[0] ? (
+              <Image source={{ uri: item.imageUrls[0] }} style={styles.itemImage} />
+            ) : (
+              <View style={[styles.itemImage, styles.placeholderImage]}>
+                <Text style={styles.placeholderText}>📦</Text>
               </View>
-              <Text style={styles.postTitle} numberOfLines={2}>{item.title}</Text>
-              <Text style={styles.postUser}>Posted by: {item.userEmail}</Text>
+            )}
+            <View style={styles.itemInfo}>
+              <Text style={styles.itemTitle}>
+                {item.itemName || item.itemDescription}
+              </Text>
+              <Text style={styles.itemSubtitle}>By: {item.userEmail}</Text>
+              <Text style={styles.itemSubtitle}>
+                {item.createdAt?.toDate?.()?.toLocaleDateString?.() || 'Recently'}
+              </Text>
             </View>
-            <View style={styles.postActions}>
-              <TouchableOpacity
-                style={styles.viewButton}
-                onPress={() => router.push({
-                  pathname: '/item-details',
-                  params: { itemId: item.id, type: item.type }
-                })}>
-                <Ionicons name="eye-outline" size={20} color="#1E90FF" />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.deleteButton}
-                onPress={() => deletePost(item.id, item.type, item.title, item.imageUrls)}>
-                <Ionicons name="trash-outline" size={20} color="#FF4444" />
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              style={styles.deleteButton}
+              onPress={() => handleDelete(item, activeTab)}>
+              <Text style={styles.deleteButtonText}>Delete</Text>
+            </TouchableOpacity>
           </View>
         )}
-        ListEmptyComponent={
-          <Text style={styles.emptyText}>No posts found</Text>
-        }
+        keyExtractor={item => item.id}
         contentContainerStyle={styles.listContent}
+        ListEmptyComponent={
+          <Text style={styles.emptyText}>
+            {searchQuery ? 'No matching reports' : 'No reports'}
+          </Text>
+        }
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#1A1D26',
-  },
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: '#1A1D26',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 20,
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    color: '#7E8A99',
-    marginTop: 4,
-  },
+  container: { flex: 1, backgroundColor: '#1A1D26' },
+  loadingContainer: { flex: 1, backgroundColor: '#1A1D26', justifyContent: 'center', alignItems: 'center' },
+  header: { paddingHorizontal: 20, paddingBottom: 16 },
+  title: { fontSize: 24, fontWeight: 'bold', color: '#FFFFFF' },
   searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#2D3340',
-    borderRadius: 12,
-    marginHorizontal: 20,
-    marginBottom: 20,
-    paddingHorizontal: 16,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#2D3340',
+    borderRadius: 12, marginHorizontal: 20, marginBottom: 20, paddingHorizontal: 16,
   },
-  searchIcon: {
-    marginRight: 8,
+  searchIcon: { fontSize: 20, marginRight: 8 },
+  searchInput: { flex: 1, padding: 14, color: '#FFFFFF', fontSize: 16 },
+  stats: { flexDirection: 'row', paddingHorizontal: 20, marginBottom: 24 },
+  statCard: {
+    flex: 1, backgroundColor: '#2D3340', borderRadius: 12,
+    padding: 20, marginHorizontal: 8, alignItems: 'center',
   },
-  searchInput: {
-    flex: 1,
-    padding: 14,
-    color: '#FFFFFF',
-    fontSize: 16,
+  statNumber: { fontSize: 32, fontWeight: 'bold', color: '#1E90FF', marginBottom: 4 },
+  statLabel: { fontSize: 14, color: '#7E8A99' },
+  tabs: { flexDirection: 'row', paddingHorizontal: 20, marginBottom: 24 },
+  tab: { flex: 1, paddingVertical: 12, alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  activeTab: { borderBottomColor: '#1E90FF' },
+  tabText: { fontSize: 16, fontWeight: '600', color: '#7E8A99' },
+  activeTabText: { color: '#1E90FF' },
+  listContent: { paddingHorizontal: 20, paddingBottom: 100 },
+  listItem: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#2D3340',
+    borderRadius: 12, padding: 12, marginBottom: 12,
   },
-  listContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-  },
-  postCard: {
-    backgroundColor: '#2D3340',
-    borderRadius: 12,
-    marginBottom: 12,
-    overflow: 'hidden',
-  },
-  postImage: {
-    width: '100%',
-    height: 150,
-    backgroundColor: '#1A1D26',
-  },
-  postInfo: {
-    padding: 16,
-  },
-  postBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#1E90FF',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-    marginBottom: 8,
-  },
-  postBadgeText: {
-    fontSize: 10,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-  },
-  postTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    marginBottom: 8,
-  },
-  postUser: {
-    fontSize: 12,
-    color: '#7E8A99',
-  },
-  postActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    padding: 16,
-    paddingTop: 0,
-  },
-  viewButton: {
-    padding: 8,
-    marginRight: 8,
-  },
-  deleteButton: {
-    padding: 8,
-  },
-  emptyText: {
-    textAlign: 'center',
-    color: '#7E8A99',
-    fontSize: 16,
-    marginTop: 40,
-  },
+  itemImage: { width: 60, height: 60, borderRadius: 8, backgroundColor: '#1A1D26' },
+  placeholderImage: { justifyContent: 'center', alignItems: 'center' },
+  placeholderText: { fontSize: 24 },
+  itemInfo: { flex: 1, marginLeft: 12 },
+  itemTitle: { fontSize: 16, fontWeight: 'bold', color: '#FFFFFF', marginBottom: 4 },
+  itemSubtitle: { fontSize: 12, color: '#7E8A99' },
+  deleteButton: { backgroundColor: '#FF4444', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 16 },
+  deleteButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
+  emptyText: { textAlign: 'center', color: '#7E8A99', fontSize: 16, marginTop: 40 },
 });

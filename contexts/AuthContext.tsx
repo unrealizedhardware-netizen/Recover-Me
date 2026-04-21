@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   User,
   createUserWithEmailAndPassword,
@@ -11,6 +11,7 @@ import {
   updateProfile,
   sendEmailVerification,
   sendPasswordResetEmail,
+  fetchSignInMethodsForEmail,
 } from 'firebase/auth';
 import { 
   doc, 
@@ -58,8 +59,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [verificationEmailCount, setVerificationEmailCount] = useState(0);
-  const [lastVerificationTime, setLastVerificationTime] = useState<Date | null>(null);
+
+  // ✅ FIX #3: Store the unverified user temporarily so resendVerification works
+  // after signOut is called following EMAIL_NOT_VERIFIED check
+  const unverifiedUserRef = useRef<User | null>(null);
 
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
     clientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
@@ -129,7 +132,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await updateProfile(userCredential.user, { displayName });
       await sendEmailVerification(userCredential.user);
       
-      // Track verification email count
       await setDoc(doc(db, 'users', userCredential.user.uid), {
         email,
         firstName,
@@ -139,6 +141,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         emailVerified: false,
         verificationEmailsSent: 1,
         lastVerificationSent: new Date(),
+        // ✅ FIX #4: Initialize password reset tracking fields on signup
+        passwordResetEmailsSent: 0,
+        lastPasswordResetSent: null,
         createdAt: serverTimestamp(),
       });
 
@@ -177,6 +182,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       
       if (!userCredential.user.emailVerified) {
+        // ✅ FIX #3: Save ref to unverified user BEFORE signing out
+        unverifiedUserRef.current = userCredential.user;
         await firebaseSignOut(auth);
         throw new Error('EMAIL_NOT_VERIFIED');
       }
@@ -190,7 +197,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (error: any) {
       if (error.message === 'EMAIL_NOT_VERIFIED') {
         throw error;
-      } else if (error.code === 'auth/user-not-found') {
+      } else if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
         throw new Error('No account found with this email. Please sign up first.');
       } else if (error.code === 'auth/wrong-password') {
         throw new Error('Incorrect password.');
@@ -211,23 +218,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const resendVerification = async () => {
     try {
-      if (!auth.currentUser) {
+      // ✅ FIX #3: Use stored unverified user ref if auth.currentUser is null (after signOut)
+      const targetUser = auth.currentUser ?? unverifiedUserRef.current;
+
+      if (!targetUser) {
         throw new Error('Please log in first to resend verification email.');
       }
 
-      if (auth.currentUser.emailVerified) {
+      if (targetUser.emailVerified) {
         Alert.alert('Already Verified', 'Your email is already verified. You can log in now.');
         return;
       }
 
-      // Get user document
-      const userDoc = await getDoc(doc(db, 'users', auth.currentUser.uid));
+      const userDoc = await getDoc(doc(db, 'users', targetUser.uid));
       const userData = userDoc.data();
       
       const emailsSent = userData?.verificationEmailsSent || 0;
-      const lastSent = userData?.lastVerificationSent?.toDate();
+      const lastSent = userData?.lastVerificationSent?.toDate 
+        ? userData.lastVerificationSent.toDate() 
+        : userData?.lastVerificationSent instanceof Date 
+          ? userData.lastVerificationSent 
+          : null;
       
-      // Check 24-hour limit
       if (lastSent) {
         const hoursSinceLastEmail = (new Date().getTime() - lastSent.getTime()) / (1000 * 60 * 60);
         
@@ -235,29 +247,86 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           throw new Error('Maximum 5 verification emails allowed per 24 hours. Please try again later.');
         }
         
-        // Reset counter if 24 hours passed
         if (hoursSinceLastEmail >= 24) {
-          await updateDoc(doc(db, 'users', auth.currentUser.uid), {
+          await updateDoc(doc(db, 'users', targetUser.uid), {
             verificationEmailsSent: 1,
             lastVerificationSent: new Date(),
           });
         } else {
-          await updateDoc(doc(db, 'users', auth.currentUser.uid), {
+          await updateDoc(doc(db, 'users', targetUser.uid), {
             verificationEmailsSent: emailsSent + 1,
             lastVerificationSent: new Date(),
           });
         }
+      } else {
+        // First resend - initialize counter
+        await updateDoc(doc(db, 'users', targetUser.uid), {
+          verificationEmailsSent: 1,
+          lastVerificationSent: new Date(),
+        });
       }
 
-      await sendEmailVerification(auth.currentUser);
-      Alert.alert('Success', `Verification email sent! (${emailsSent + 1}/5 today)`);
+      await sendEmailVerification(targetUser);
+      const newCount = lastSent && (new Date().getTime() - lastSent.getTime()) / (1000 * 60 * 60) >= 24 
+        ? 1 : (emailsSent + 1);
+      Alert.alert('Success', `Verification email sent! (${newCount}/5 today)`);
     } catch (error: any) {
       throw new Error(error.message);
     }
   };
 
+  // ✅ FIX #3 & #4: resetPassword now checks Firestore to confirm email is registered
+  // AND enforces 5 password reset emails per 24 hours limit
   const resetPassword = async (email: string) => {
-    await sendPasswordResetEmail(auth, email);
+    try {
+      // Step 1: Check if email exists in Firestore users collection
+      const usersRef = collection(db, 'users');
+      const q = query(usersRef, where('email', '==', email.toLowerCase().trim()));
+      const snapshot = await getDocs(q);
+
+      if (snapshot.empty) {
+        throw new Error('No account found with this email. Please sign up first.');
+      }
+
+      const userDocRef = snapshot.docs[0].ref;
+      const userData = snapshot.docs[0].data();
+
+      // Step 2: Enforce 5 password reset emails per 24 hours limit
+      const resetSent = userData?.passwordResetEmailsSent || 0;
+      const lastReset = userData?.lastPasswordResetSent?.toDate
+        ? userData.lastPasswordResetSent.toDate()
+        : userData?.lastPasswordResetSent instanceof Date
+          ? userData.lastPasswordResetSent
+          : null;
+
+      if (lastReset) {
+        const hoursSince = (new Date().getTime() - lastReset.getTime()) / (1000 * 60 * 60);
+        if (hoursSince < 24 && resetSent >= 5) {
+          throw new Error('Maximum 5 password reset emails allowed per 24 hours. Please try again later.');
+        }
+        if (hoursSince >= 24) {
+          await updateDoc(userDocRef, {
+            passwordResetEmailsSent: 1,
+            lastPasswordResetSent: new Date(),
+          });
+        } else {
+          await updateDoc(userDocRef, {
+            passwordResetEmailsSent: resetSent + 1,
+            lastPasswordResetSent: new Date(),
+          });
+        }
+      } else {
+        await updateDoc(userDocRef, {
+          passwordResetEmailsSent: 1,
+          lastPasswordResetSent: new Date(),
+        });
+      }
+
+      // Step 3: Send the reset email
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (error: any) {
+      throw new Error(error.message);
+    }
   };
 
   const deleteAccount = async () => {
@@ -304,3 +373,5 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     </AuthContext.Provider>
   );
 };
+
+

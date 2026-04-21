@@ -1,3 +1,6 @@
+// app/(tabs)/lost.tsx
+// ✅ FIX #5 & #6: Shows ALL public lost reports from all users
+
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import {
@@ -27,6 +30,7 @@ interface LostItem {
   location: string;
   imageUrls: string[];
   createdAt: any;
+  userId: string;
 }
 
 export default function LostItemsScreen() {
@@ -40,9 +44,9 @@ export default function LostItemsScreen() {
   useEffect(() => {
     if (!user) return;
 
+    // ✅ FIX #5: Show ALL active lost items publicly — removed userId filter
     const q = query(
       collection(db, "lostItems"),
-      where("userId", "==", user.uid),
       where("status", "==", "active"),
       orderBy("createdAt", "desc"),
     );
@@ -56,8 +60,8 @@ export default function LostItemsScreen() {
           location: doc.data().location || "Unknown",
           imageUrls: doc.data().imageUrls || [],
           createdAt: doc.data().createdAt,
+          userId: doc.data().userId,
         }));
-
         setItems(itemsData);
         setFilteredItems(itemsData);
         setLoading(false);
@@ -97,10 +101,11 @@ export default function LostItemsScreen() {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Lost Items</Text>
         <TouchableOpacity
-          style={styles.addButton}
+          style={styles.reportButton}
           onPress={() => router.push("/report-lost")}
         >
-          <Ionicons name="add" size={24} color="#FFFFFF" />
+          <Ionicons name="add" size={20} color="#FFFFFF" />
+          <Text style={styles.reportButtonText}>Report Lost</Text>
         </TouchableOpacity>
       </View>
 
@@ -158,7 +163,7 @@ export default function LostItemsScreen() {
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={
           <Text style={styles.emptyText}>
-            {searchQuery ? "No lost items found" : "No lost items reported yet"}
+            {searchQuery ? "No items found" : "No lost items reported yet"}
           </Text>
         }
       />
@@ -190,13 +195,19 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     color: "#FFFFFF",
   },
-  addButton: {
-    backgroundColor: "#1E90FF",
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: "center",
+  reportButton: {
+    flexDirection: "row",
     alignItems: "center",
+    backgroundColor: "#FF6B35",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  reportButtonText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "600",
+    marginLeft: 4,
   },
   searchContainer: {
     flexDirection: "row",

@@ -1,22 +1,3 @@
-/*import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyBkPg8Om9PXT79eS4I3C7JMDNpf1Ai4qdU",
-  authDomain: "recover-me-db863.firebaseapp.com",
-  projectId: "recover-me-db863",
-  storageBucket: "recover-me-db863.firebasestorage.app",
-  messagingSenderId: "225879766038",
-  appId: "1:225879766038:web:fd2d1432cd33756011b137",
-};
-
-const app = initializeApp(firebaseConfig);
-
-export const auth = getAuth(app);
-
-
-*/
-
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore, enableIndexedDbPersistence } from 'firebase/firestore';

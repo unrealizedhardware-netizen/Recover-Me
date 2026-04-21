@@ -1,3 +1,7 @@
+// app/(tabs)/index.tsx
+// ✅ FIX #5 & #6: Shows ALL public reports from all users (no userId filter)
+// ✅ FIX #2: Removed the "+" button from the top-right corner
+
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import {
@@ -42,16 +46,15 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!user) return;
 
+    // ✅ FIX #5: Removed where("userId", "==", user.uid) — show ALL active reports publicly
     const lostQuery = query(
       collection(db, "lostItems"),
-      where("userId", "==", user.uid),
       where("status", "==", "active"),
       orderBy("createdAt", "desc"),
     );
 
     const foundQuery = query(
       collection(db, "foundItems"),
-      where("userId", "==", user.uid),
       where("status", "==", "active"),
       orderBy("createdAt", "desc"),
     );
@@ -143,14 +146,10 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
+      {/* ✅ FIX #2: Header has no "+" button. Use Lost/Found tabs to report items. */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Recover Me</Text>
-        <TouchableOpacity
-          style={styles.addButton}
-          onPress={() => router.push("/report-lost")}
-        >
-          <Ionicons name="add" size={24} color="#FFFFFF" />
-        </TouchableOpacity>
+        <Text style={styles.headerSubtitle}>All Active Reports</Text>
       </View>
 
       <View style={styles.searchContainer}>
@@ -169,7 +168,9 @@ export default function HomeScreen() {
         />
       </View>
 
-      <Text style={styles.sectionTitle}>All Listings</Text>
+      <Text style={styles.sectionTitle}>
+        All Listings ({filteredItems.length})
+      </Text>
 
       <FlatList
         data={filteredItems}
@@ -195,7 +196,14 @@ export default function HomeScreen() {
               </View>
             )}
             <View style={styles.itemInfo}>
-              <View style={styles.itemBadge}>
+              <View
+                style={[
+                  styles.itemBadge,
+                  item.type === "lost"
+                    ? styles.lostBadge
+                    : styles.foundBadge,
+                ]}
+              >
                 <Text style={styles.itemBadgeText}>
                   {item.type.toUpperCase()}
                 </Text>
@@ -214,7 +222,7 @@ export default function HomeScreen() {
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={
           <Text style={styles.emptyText}>
-            {searchQuery ? "No items found" : "No items reported yet"}
+            {searchQuery ? "No items found" : "No active reports yet"}
           </Text>
         }
       />
@@ -234,9 +242,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
     paddingHorizontal: 20,
     paddingTop: 60,
     paddingBottom: 20,
@@ -246,13 +251,10 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     color: "#FFFFFF",
   },
-  addButton: {
-    backgroundColor: "#1E90FF",
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
+  headerSubtitle: {
+    fontSize: 13,
+    color: "#7E8A99",
+    marginTop: 2,
   },
   searchContainer: {
     flexDirection: "row",
@@ -273,7 +275,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   sectionTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: "bold",
     color: "#FFFFFF",
     marginLeft: 20,
@@ -302,11 +304,16 @@ const styles = StyleSheet.create({
   },
   itemBadge: {
     alignSelf: "flex-start",
-    backgroundColor: "#1E90FF",
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
     marginBottom: 4,
+  },
+  lostBadge: {
+    backgroundColor: "#FF6B35",
+  },
+  foundBadge: {
+    backgroundColor: "#22C55E",
   },
   itemBadgeText: {
     fontSize: 9,

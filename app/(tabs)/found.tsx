@@ -1,3 +1,6 @@
+// app/(tabs)/found.tsx
+// ✅ FIX #5 & #6: Shows ALL public found reports from all users
+
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import {
@@ -27,6 +30,7 @@ interface FoundItem {
   locationFound: string;
   imageUrls: string[];
   createdAt: any;
+  userId: string;
 }
 
 export default function FoundItemsScreen() {
@@ -40,9 +44,9 @@ export default function FoundItemsScreen() {
   useEffect(() => {
     if (!user) return;
 
+    // ✅ FIX #5: Show ALL active found items publicly — removed userId filter
     const q = query(
       collection(db, "foundItems"),
-      where("userId", "==", user.uid),
       where("status", "==", "active"),
       orderBy("createdAt", "desc"),
     );
@@ -56,8 +60,8 @@ export default function FoundItemsScreen() {
           locationFound: doc.data().locationFound || "Unknown",
           imageUrls: doc.data().imageUrls || [],
           createdAt: doc.data().createdAt,
+          userId: doc.data().userId,
         }));
-
         setItems(itemsData);
         setFilteredItems(itemsData);
         setLoading(false);
@@ -77,9 +81,7 @@ export default function FoundItemsScreen() {
     } else {
       const filtered = items.filter(
         (item) =>
-          item.itemDescription
-            .toLowerCase()
-            .includes(searchQuery.toLowerCase()) ||
+          item.itemDescription.toLowerCase().includes(searchQuery.toLowerCase()) ||
           item.locationFound.toLowerCase().includes(searchQuery.toLowerCase()),
       );
       setFilteredItems(filtered);
@@ -99,10 +101,11 @@ export default function FoundItemsScreen() {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Found Items</Text>
         <TouchableOpacity
-          style={styles.addButton}
+          style={styles.reportButton}
           onPress={() => router.push("/report-found")}
         >
-          <Ionicons name="add" size={24} color="#FFFFFF" />
+          <Ionicons name="add" size={20} color="#FFFFFF" />
+          <Text style={styles.reportButtonText}>Report Found</Text>
         </TouchableOpacity>
       </View>
 
@@ -160,7 +163,7 @@ export default function FoundItemsScreen() {
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={
           <Text style={styles.emptyText}>
-            {searchQuery ? "No found items" : "No found items reported yet"}
+            {searchQuery ? "No items found" : "No found items reported yet"}
           </Text>
         }
       />
@@ -192,13 +195,19 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     color: "#FFFFFF",
   },
-  addButton: {
-    backgroundColor: "#1E90FF",
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: "center",
+  reportButton: {
+    flexDirection: "row",
     alignItems: "center",
+    backgroundColor: "#22C55E",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  reportButtonText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "600",
+    marginLeft: 4,
   },
   searchContainer: {
     flexDirection: "row",

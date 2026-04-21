@@ -1,3 +1,6 @@
+// app/(admin)/profile.tsx
+// ✅ FIX #1: Added safe area top padding so content is not hidden behind the status bar
+
 import React from 'react';
 import {
   View,
@@ -8,9 +11,12 @@ import {
 } from 'react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function AdminProfileScreen() {
   const { signOut } = useAuth();
+  // ✅ FIX #1: Get safe area insets for proper spacing
+  const insets = useSafeAreaInsets();
 
   const handleLogOut = () => {
     Alert.alert(
@@ -35,7 +41,7 @@ export default function AdminProfileScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
         <View style={styles.avatarContainer}>
           <Ionicons name="shield-checkmark" size={60} color="#1E90FF" />
         </View>
@@ -60,7 +66,6 @@ const styles = StyleSheet.create({
   },
   header: {
     alignItems: 'center',
-    paddingTop: 80,
     paddingBottom: 40,
   },
   avatarContainer: {

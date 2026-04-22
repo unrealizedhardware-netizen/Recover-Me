@@ -3,17 +3,17 @@ import { useRouter } from "expo-router";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import React, { useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import SafeAreaScreen from "../components/SafeAreaScreen";
@@ -25,30 +25,46 @@ export default function ReportFoundScreen() {
   const insets = useSafeAreaInsets();
   const [itemDescription, setItemDescription] = useState("");
   const [locationFound, setLocationFound] = useState("");
+  const [dateFound, setDateFound] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [imageUris, setImageUris] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const { user } = useAuth();
   const router = useRouter();
 
+  // Format date to DD-MM-YYYY
+  const formatDate = (text: string) => {
+    const cleaned = text.replace(/\D/g, "");
+    let formatted = cleaned;
+    if (cleaned.length >= 2) {
+      formatted = cleaned.slice(0, 2) + "-" + cleaned.slice(2);
+    }
+    if (cleaned.length >= 4) {
+      formatted =
+        cleaned.slice(0, 2) +
+        "-" +
+        cleaned.slice(2, 4) +
+        "-" +
+        cleaned.slice(4, 8);
+    }
+    return formatted;
+  };
+
   const formatPhone = (text: string) => {
     const cleaned = text.replace(/\D/g, "");
     if (cleaned.startsWith("0")) {
-      // If starts with 0, keep it and format as 03xx-xxxxxxx
-      const number = cleaned.slice(1); // Remove the 0
+      const number = cleaned.slice(1);
       if (number.length >= 3) {
         return "0" + number.slice(0, 3) + "-" + number.slice(3, 10);
       }
       return "0" + number;
     } else if (cleaned.startsWith("92")) {
-      // If starts with 92, convert to 03xx-xxxxxxx format
-      const number = cleaned.slice(2); // Remove 92
+      const number = cleaned.slice(2);
       if (number.length >= 3) {
         return "0" + number.slice(0, 3) + "-" + number.slice(3, 10);
       }
       return "0" + number;
     } else {
-      // Default: assume it's the number part and format as 03xx-xxxxxxx
       if (cleaned.length >= 3) {
         return "0" + cleaned.slice(0, 3) + "-" + cleaned.slice(3, 10);
       }
@@ -79,7 +95,6 @@ export default function ReportFoundScreen() {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
-      //  MediaTypeOptions: ImagePicker.MediaTypeOptions.Images,
       allowsMultipleSelection: true,
       selectionLimit: 3 - imageUris.length,
       quality: 0.7,
@@ -114,6 +129,12 @@ export default function ReportFoundScreen() {
       return;
     }
 
+    // Validate date format
+    if (dateFound && !/^\d{2}-\d{2}-\d{4}$/.test(dateFound)) {
+      Alert.alert("Error", "Date must be in DD-MM-YYYY format");
+      return;
+    }
+
     setLoading(true);
     try {
       const uploadPromises = imageUris.map((uri) =>
@@ -126,6 +147,9 @@ export default function ReportFoundScreen() {
         userEmail: user?.email,
         itemDescription,
         locationFound,
+        dateFound:
+          dateFound ||
+          new Date().toLocaleDateString("en-GB").replace(/\//g, "-"),
         contactPhone,
         imageUrls,
         status: "active",
@@ -174,6 +198,17 @@ export default function ReportFoundScreen() {
             placeholderTextColor="#7E8A99"
             value={locationFound}
             onChangeText={setLocationFound}
+          />
+
+          <Text style={styles.label}>Date Found (DD-MM-YYYY)</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="DD-MM-YYYY"
+            placeholderTextColor="#7E8A99"
+            value={dateFound}
+            onChangeText={(text) => setDateFound(formatDate(text))}
+            keyboardType="numeric"
+            maxLength={10}
           />
 
           <Text style={styles.label}>Contact Phone *</Text>

@@ -4,18 +4,19 @@ import { updateProfile } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import React, { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    Image,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  Image,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import {
-    deleteFromCloudflare,
-    uploadToCloudflare,
+  deleteFromCloudflare,
+  uploadToCloudflare,
 } from "../../constants/cloudflare";
 import { db } from "../../constants/firebase";
 import { useAuth } from "../../contexts/AuthContext";
@@ -112,21 +113,33 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleLogOut = () => {
-    Alert.alert("Log Out", "Are you sure you want to log out?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Log Out",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await signOut();
-          } catch (error: any) {
-            Alert.alert("Error", error.message);
-          }
+  const handleLogOut = async () => {
+    if (Platform.OS === "web") {
+      // 1. Browsers use window.confirm
+      if (window.confirm("Are you sure you want to log out?")) {
+        try {
+          await signOut();
+        } catch (error: any) {
+          alert(error.message);
+        }
+      }
+    } else {
+      // 2. Mobile uses Alert.alert
+      Alert.alert("Log Out", "Are you sure you want to log out?", [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Log Out",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await signOut();
+            } catch (error: any) {
+              Alert.alert("Error", error.message);
+            }
+          },
         },
-      },
-    ]);
+      ]);
+    }
   };
 
   const handleDeleteAccount = () => {

@@ -1,30 +1,29 @@
-import React, { useState } from 'react';
+import { Link } from "expo-router";
+import React, { useState } from "react";
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  Alert,
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-} from 'react-native';
-import { useAuth } from '../../contexts/AuthContext';
-import { Link } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { useAuth } from "../../contexts/AuthContext";
 
 export default function LogInScreen() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const { signIn, resendVerification, resetPassword } = useAuth();
 
   const handleLogIn = async () => {
     if (!email || !password) {
-      Alert.alert('Error', 'Please fill in all fields');
+      Alert.alert("Error", "Please fill in all fields");
       return;
     }
 
@@ -32,26 +31,26 @@ export default function LogInScreen() {
     try {
       await signIn(email, password);
     } catch (error: any) {
-      if (error.message === 'EMAIL_NOT_VERIFIED') {
+      if (error.message === "EMAIL_NOT_VERIFIED") {
         Alert.alert(
-          'Email Not Verified',
-          'Your email is not verified. Would you like to receive another verification email?',
+          "Email Not Verified",
+          "Your email is not verified. Would you like to receive another verification email?",
           [
-            { text: 'Cancel', style: 'cancel' },
-            { 
-              text: 'Resend Email', 
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Resend Email",
               onPress: async () => {
                 try {
                   await resendVerification();
                 } catch (e: any) {
-                  Alert.alert('Error', e.message);
+                  Alert.alert("Error", e.message);
                 }
-              }
-            }
-          ]
+              },
+            },
+          ],
         );
       } else {
-        Alert.alert('Log In Error', error.message);
+        Alert.alert("Log In Error", error.message);
       }
     } finally {
       setLoading(false);
@@ -60,34 +59,36 @@ export default function LogInScreen() {
 
   const handleForgotPassword = () => {
     if (!email) {
-      Alert.alert('Enter Email', 'Please enter your email address first');
+      Alert.alert("Enter Email", "Please enter your email address first");
       return;
     }
 
     Alert.alert(
-      'Reset Password',
-      'Send password reset email to ' + email + '?',
+      "Reset Password",
+      "Send password reset email to " + email + "?",
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: "Cancel", style: "cancel" },
         {
-          text: 'Send',
+          text: "Send",
           onPress: async () => {
             try {
               await resetPassword(email);
-              Alert.alert('Success', 'Password reset email sent!');
+              Alert.alert("Success", "Password reset email sent!");
             } catch (error: any) {
-              Alert.alert('Error', error.message);
+              Alert.alert("Error:Email not Exists");
+              console.log(error);
             }
-          }
-        }
-      ]
+          },
+        },
+      ],
     );
   };
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={styles.container}>
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      style={styles.container}
+    >
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.content}>
           <Text style={styles.title}>Welcome Back</Text>
@@ -115,8 +116,11 @@ export default function LogInScreen() {
             />
             <TouchableOpacity
               onPress={() => setShowPassword(!showPassword)}
-              style={styles.toggleButton}>
-              <Text style={styles.toggleText}>{showPassword ? 'Hide' : 'Show'}</Text>
+              style={styles.toggleButton}
+            >
+              <Text style={styles.toggleText}>
+                {showPassword ? "Hide" : "Show"}
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -127,7 +131,8 @@ export default function LogInScreen() {
           <TouchableOpacity
             style={styles.loginButton}
             onPress={handleLogIn}
-            disabled={loading}>
+            disabled={loading}
+          >
             {loading ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
@@ -152,7 +157,7 @@ export default function LogInScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1A1D26',
+    backgroundColor: "#1A1D26",
   },
   scrollContent: {
     flexGrow: 1,
@@ -164,73 +169,73 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 32,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+    fontWeight: "bold",
+    color: "#FFFFFF",
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 16,
-    color: '#7E8A99',
+    color: "#7E8A99",
     marginBottom: 40,
   },
   input: {
-    backgroundColor: '#2D3340',
+    backgroundColor: "#2D3340",
     borderRadius: 12,
     padding: 16,
-    color: '#FFFFFF',
+    color: "#FFFFFF",
     fontSize: 16,
     marginBottom: 16,
   },
   passwordContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#2D3340',
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#2D3340",
     borderRadius: 12,
     marginBottom: 8,
   },
   passwordInput: {
     flex: 1,
     padding: 16,
-    color: '#FFFFFF',
+    color: "#FFFFFF",
     fontSize: 16,
   },
   toggleButton: {
     paddingHorizontal: 16,
   },
   toggleText: {
-    color: '#1E90FF',
+    color: "#1E90FF",
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   forgotPassword: {
-    color: '#1E90FF',
+    color: "#1E90FF",
     fontSize: 14,
-    textAlign: 'right',
+    textAlign: "right",
     marginBottom: 24,
   },
   loginButton: {
-    backgroundColor: '#1E90FF',
+    backgroundColor: "#1E90FF",
     borderRadius: 12,
     padding: 18,
-    alignItems: 'center',
+    alignItems: "center",
   },
   loginButtonText: {
-    color: '#FFFFFF',
+    color: "#FFFFFF",
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: "bold",
   },
   footer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
+    flexDirection: "row",
+    justifyContent: "center",
     marginTop: 24,
   },
   footerText: {
-    color: '#7E8A99',
+    color: "#7E8A99",
     fontSize: 14,
   },
   linkText: {
-    color: '#1E90FF',
+    color: "#1E90FF",
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: "600",
   },
 });

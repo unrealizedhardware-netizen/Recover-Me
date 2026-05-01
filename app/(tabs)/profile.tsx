@@ -14,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useRouter } from "expo-router";
 import {
   deleteFromCloudflare,
   uploadToCloudflare,
@@ -30,6 +31,7 @@ interface UserData {
 
 export default function ProfileScreen() {
   const { user, signOut, deleteAccount } = useAuth();
+  const router = useRouter();
   const [userData, setUserData] = useState<UserData | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -217,6 +219,18 @@ export default function ProfileScreen() {
             <Text style={styles.menuItemTitle}>Email</Text>
             <Text style={styles.menuItemSubtitle}>{userData?.email}</Text>
           </View>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={() => router.push("/chats-inbox")}
+        >
+          <Ionicons name="chatbubbles-outline" size={24} color="#FFFFFF" />
+          <View style={styles.menuItemText}>
+            <Text style={styles.menuItemTitle}>Messages</Text>
+            <Text style={styles.menuItemSubtitle}>View all conversations</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color="#7E8A99" />
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.logoutButton} onPress={handleLogOut}>

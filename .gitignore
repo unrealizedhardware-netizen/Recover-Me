@@ -7,15 +7,8 @@
 google-services.json
 GoogleService-Info.plist
 
-
-# Environment variables
-.env
-.env.local
-.env.*.local
-
-# Firebase
-google-services.json
-GoogleService-Info.plist
+# Expo local state
+.expo/
 
 # API Keys
 **/constants/keys.ts

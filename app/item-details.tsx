@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import SafeAreaScreen from "../components/SafeAreaScreen";
 import { db } from "../constants/firebase";
+import { useAuth } from "../contexts/AuthContext";
 
 interface ItemData {
   id: string;
@@ -46,6 +47,7 @@ export default function ItemDetailsScreen() {
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [isImageViewerOpen, setIsImageViewerOpen] = useState(false);
   const router = useRouter();
+  const { user } = useAuth();
 
   useEffect(() => {
     loadItem();
@@ -246,6 +248,33 @@ export default function ItemDetailsScreen() {
                   <Ionicons name="chevron-forward" size={20} color="#7E8A99" />
                 </TouchableOpacity>
               )}
+
+              {/*Chat button it is shown only if the viewer is nopt the detail owner
+               */}
+              {user && user.uid !== item.userId && (
+                <TouchableOpacity
+                  style={styles.chatButton}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/chat",
+                      params: {
+                        itemId: item.id,
+                        itemTitle: title || "Item",
+                        ownerId: item.userId,
+                        ownerName:
+                          userData?.displayName ||
+                          (userData?.firstName
+                            ? `${userData.firstName} ${userData.lastName}`
+                            : item.userEmail) ||
+                          "Owner",
+                      },
+                    })
+                  }
+                >
+                  <Ionicons name="chatbubble-ellipses" size={22} color="#FFFFFF" />
+                  <Text style={styles.chatButtonText}>Chat with Owner</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
           <View style={{ height: 100 }} />
@@ -414,6 +443,21 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: "#FFFFFF",
     fontWeight: "500",
+  },
+  chatButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#1E90FF",
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 8,
+    gap: 10,
+  },
+  chatButtonText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "600",
   },
   imageViewerContainer: {
     flex: 1,

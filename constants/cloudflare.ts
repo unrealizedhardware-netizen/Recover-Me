@@ -208,7 +208,7 @@ function getContentTypeFromUri(uri: string): string {
  */
 export async function uploadToCloudflare(
   uri: string,
-  folder: "lost_items" | "found_items" | "profile_photos",
+  folder: "lost_items" | "found_items" | "profile_photos" | "chat_photos" | "chat_videos" | "chat_audio",
   userId: string,
 ): Promise<string> {
   try {

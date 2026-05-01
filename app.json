@@ -44,6 +44,13 @@
     "plugins": [
       "expo-router",
       "expo-video"
-    ]
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "578d1e3e-0d3f-4bf2-bb6a-19c5852432e9"
+      }
+    },
+    "owner": "unrealizedhardware"
   }
 }

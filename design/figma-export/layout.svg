@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1024" viewBox="0 0 1440 1024">
+  <rect width="100%" height="100%" fill="#0F1724"/>
+  <text x="40" y="80" font-family="Helvetica" font-size="28" font-weight="700" fill="#FFFFFF">App Shell / Layout</text>
+  <rect x="0" y="80" width="1440" height="64" fill="#111827"/>
+</svg>

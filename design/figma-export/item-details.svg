@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <rect width="100%" height="100%" fill="#1A1D26"/>
+  <rect x="0" y="0" width="390" height="220" rx="0" fill="#2D3340"/>
+  <text x="26" y="260" font-family="Helvetica" font-size="20" font-weight="700" fill="#FFFFFF">Black Wallet</text>
+  <text x="26" y="288" font-family="Helvetica" font-size="14" fill="#7E8A99">Found at City Mall • 2 days ago</text>
+  <rect x="20" y="320" width="350" height="120" rx="12" fill="#2D3340"/>
+  <text x="26" y="460" font-family="Helvetica" font-size="14" fill="#FFFFFF">Contact owner • Message</text>
+</svg>

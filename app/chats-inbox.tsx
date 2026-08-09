@@ -147,7 +147,7 @@ export default function ChatsInboxScreen() {
               <Ionicons name="chatbubbles-outline" size={56} color="#7E8A99" />
               <Text style={styles.emptyText}>No conversations yet</Text>
               <Text style={styles.emptySubText}>
-                When someone messages you about your post, it'll appear here.
+                {"When someone messages you about your post, it'll appear here."}
               </Text>
             </View>
           }

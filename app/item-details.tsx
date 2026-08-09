@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { doc, getDoc } from "firebase/firestore";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
@@ -49,11 +49,7 @@ export default function ItemDetailsScreen() {
   const router = useRouter();
   const { user } = useAuth();
 
-  useEffect(() => {
-    loadItem();
-  }, [itemId, type]);
-
-  const loadItem = async () => {
+  const loadItem = useCallback(async () => {
     try {
       const collectionName = type === "lost" ? "lostItems" : "foundItems";
       const docRef = doc(db, collectionName, itemId as string);
@@ -83,7 +79,11 @@ export default function ItemDetailsScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [itemId, router, type]);
+
+  useEffect(() => {
+    loadItem();
+  }, [loadItem]);
 
   const handleCall = (phone: string) => {
     Linking.openURL(`tel:${phone}`);

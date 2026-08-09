@@ -42,6 +42,65 @@ To learn more about developing your project with Expo, look at the following res
 - [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
 - [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
 
+## Secure Cloudflare R2 uploads
+
+Client-side R2 signing is no longer supported in this app. The mobile/web app now expects a backend signer endpoint and never stores R2 secret keys.
+
+Set this environment variable in your Expo app:
+
+```bash
+EXPO_PUBLIC_UPLOAD_SIGNER_URL=https://your-api.example.com
+```
+
+Required backend endpoints:
+
+1. `POST /sign-upload`
+   Body:
+
+```json
+{
+  "folder": "lost_items",
+  "userId": "firebase-user-id",
+  "contentType": "image/jpeg"
+}
+```
+
+Response:
+
+```json
+{
+  "uploadUrl": "https://signed-put-url",
+  "publicUrl": "https://public-file-url",
+  "headers": {
+    "x-amz-acl": "private"
+  }
+}
+```
+
+2. `POST /delete-object`
+   Body:
+
+```json
+{
+  "url": "https://public-file-url"
+}
+```
+
+3. `POST /delete-user-photos`
+   Body:
+
+```json
+{
+  "userId": "firebase-user-id"
+}
+```
+
+Security requirements:
+
+1. Verify Firebase ID token from `Authorization: Bearer <token>` on every endpoint.
+2. Keep R2 credentials only on the backend (never in Expo public env vars).
+3. Validate that `folder` is in an allowlist and that users can only upload/delete their own files unless admin.
+
 ## Join the community
 
 Join our community of developers creating universal apps.

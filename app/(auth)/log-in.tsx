@@ -19,10 +19,14 @@ export default function LogInScreen() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState("");
   const { signIn, resendVerification, resetPassword } = useAuth();
 
   const handleLogIn = async () => {
+    setFormError("");
+
     if (!email || !password) {
+      setFormError("Please fill in all fields.");
       Alert.alert("Error", "Please fill in all fields");
       return;
     }
@@ -50,6 +54,7 @@ export default function LogInScreen() {
           ],
         );
       } else {
+        setFormError(error.message);
         Alert.alert("Log In Error", error.message);
       }
     } finally {
@@ -58,7 +63,10 @@ export default function LogInScreen() {
   };
 
   const handleForgotPassword = () => {
+    setFormError("");
+
     if (!email) {
+      setFormError("Please enter your email address first.");
       Alert.alert("Enter Email", "Please enter your email address first");
       return;
     }
@@ -73,9 +81,12 @@ export default function LogInScreen() {
           onPress: async () => {
             try {
               await resetPassword(email);
+              setFormError("");
               Alert.alert("Success", "Password reset email sent!");
             } catch (error: any) {
-              Alert.alert("Error:Email not Exists");
+              const message = error.message || "Email does not exist.";
+              setFormError(message);
+              Alert.alert("Error", message);
               console.log(error);
             }
           },
@@ -128,10 +139,18 @@ export default function LogInScreen() {
             <Text style={styles.forgotPassword}>Forgot Password?</Text>
           </TouchableOpacity>
 
+          {!!formError && (
+            <View style={styles.feedbackBox}>
+              <Text style={styles.feedbackText}>{formError}</Text>
+            </View>
+          )}
+
           <TouchableOpacity
-            style={styles.loginButton}
+            style={[styles.loginButton, loading && styles.disabledButton]}
             onPress={handleLogIn}
             disabled={loading}
+            accessibilityRole="button"
+            accessibilityLabel="Log in"
           >
             {loading ? (
               <ActivityIndicator color="#FFFFFF" />
@@ -141,7 +160,7 @@ export default function LogInScreen() {
           </TouchableOpacity>
 
           <View style={styles.footer}>
-            <Text style={styles.footerText}>Don't have an account? </Text>
+            <Text style={styles.footerText}>{"Don't have an account? "}</Text>
             <Link href="/(auth)/sign-up" asChild>
               <TouchableOpacity>
                 <Text style={styles.linkText}>Sign Up</Text>
@@ -219,6 +238,9 @@ const styles = StyleSheet.create({
     padding: 18,
     alignItems: "center",
   },
+  disabledButton: {
+    opacity: 0.7,
+  },
   loginButtonText: {
     color: "#FFFFFF",
     fontSize: 16,
@@ -237,5 +259,18 @@ const styles = StyleSheet.create({
     color: "#1E90FF",
     fontSize: 14,
     fontWeight: "600",
+  },
+  feedbackBox: {
+    backgroundColor: "rgba(255, 68, 68, 0.12)",
+    borderColor: "#FF4444",
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 16,
+    padding: 12,
+  },
+  feedbackText: {
+    color: "#FFB4B4",
+    fontSize: 14,
+    lineHeight: 20,
   },
 });

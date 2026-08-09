@@ -13,7 +13,7 @@ import {
   serverTimestamp,
   setDoc,
 } from "firebase/firestore";
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -187,7 +187,7 @@ export default function ChatScreen() {
       setLoading(false);
     });
     return unsubscribe;
-  }, [chatId, user]);
+  }, [chatId, itemId, itemTitle, ownerId, ownerName, user]);
 
   // ── Send text ──────────────────────────────────────────────────────────────
   const sendTextMessage = async () => {
@@ -352,7 +352,7 @@ export default function ChatScreen() {
     setIsRecording(false);
     try {
       await recording.stopAndUnloadAsync();
-    } catch (_) {}
+    } catch {}
     setRecording(null);
   };
 

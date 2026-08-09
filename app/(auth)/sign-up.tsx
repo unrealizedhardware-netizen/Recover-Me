@@ -23,20 +23,26 @@ export default function SignUpScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState('');
   const { signUp } = useAuth();
 
   const handleSignUp = async () => {
+    setFormError('');
+
     if (!firstName || !lastName || !email || !password || !confirmPassword) {
+      setFormError('Please fill in all fields.');
       Alert.alert('Error', 'Please fill in all fields');
       return;
     }
 
     if (password !== confirmPassword) {
+      setFormError('Passwords do not match.');
       Alert.alert('Error', 'Passwords do not match');
       return;
     }
 
     if (password.length < 6) {
+      setFormError('Password must be at least 6 characters.');
       Alert.alert('Error', 'Password must be at least 6 characters');
       return;
     }
@@ -45,6 +51,7 @@ export default function SignUpScreen() {
     try {
       await signUp(email, password, firstName, lastName);
     } catch (error: any) {
+      setFormError(error.message);
       Alert.alert('Sign Up Error', error.message);
     } finally {
       setLoading(false);
@@ -123,10 +130,18 @@ export default function SignUpScreen() {
             </TouchableOpacity>
           </View>
 
+          {!!formError && (
+            <View style={styles.feedbackBox}>
+              <Text style={styles.feedbackText}>{formError}</Text>
+            </View>
+          )}
+
           <TouchableOpacity
-            style={styles.signUpButton}
+            style={[styles.signUpButton, loading && styles.disabledButton]}
             onPress={handleSignUp}
-            disabled={loading}>
+            disabled={loading}
+            accessibilityRole="button"
+            accessibilityLabel="Create account">
             {loading ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
@@ -217,6 +232,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 8,
   },
+  disabledButton: {
+    opacity: 0.7,
+  },
   signUpButtonText: {
     color: '#FFFFFF',
     fontSize: 16,
@@ -235,5 +253,18 @@ const styles = StyleSheet.create({
     color: '#1E90FF',
     fontSize: 14,
     fontWeight: '600',
+  },
+  feedbackBox: {
+    backgroundColor: 'rgba(255, 68, 68, 0.12)',
+    borderColor: '#FF4444',
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 16,
+    padding: 12,
+  },
+  feedbackText: {
+    color: '#FFB4B4',
+    fontSize: 14,
+    lineHeight: 20,
   },
 });

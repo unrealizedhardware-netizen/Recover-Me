@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { collection, query, orderBy, onSnapshot, doc, deleteDoc } from 'firebase/firestore';
 import { db } from '../../constants/firebase';
-import { useRouter } from 'expo-router';
 
 interface Item {
   id: string;
@@ -30,8 +29,6 @@ export default function AdminReportsScreen() {
   const [filteredItems, setFilteredItems] = useState<Item[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
-  const router = useRouter();
-
   useEffect(() => {
     const lostQuery = query(
       collection(db, 'lostItems'),

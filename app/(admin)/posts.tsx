@@ -4,7 +4,6 @@
 // ✅ FIX #6: Added Cloudflare image deletion when admin deletes a report
 
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import {
   collection,
   deleteDoc,
@@ -44,8 +43,6 @@ export default function AdminPostsScreen() {
   const [filteredItems, setFilteredItems] = useState<Item[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
-  const router = useRouter();
-  // ✅ FIX #1
   const insets = useSafeAreaInsets();
 
   useEffect(() => {

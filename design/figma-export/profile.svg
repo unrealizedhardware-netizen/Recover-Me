@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <rect width="100%" height="100%" fill="#1A1D26"/>
+  <!-- Header area with avatar -->
+  <circle cx="195" cy="140" r="60" fill="#1E90FF" />
+  <text x="195" y="220" font-family="Helvetica" font-size="24" font-weight="700" fill="#FFFFFF" text-anchor="middle">Aisha Khan</text>
+  <text x="195" y="246" font-family="Helvetica" font-size="14" fill="#7E8A99" text-anchor="middle">aisha@example.com</text>
+
+  <!-- Menu items -->
+  <rect x="20" y="300" width="350" height="64" rx="12" fill="#2D3340"/>
+  <text x="60" y="338" font-family="Helvetica" font-size="16" fill="#FFFFFF">Messages</text>
+  <text x="330" y="338" font-family="Helvetica" font-size="12" fill="#7E8A99">View all conversations</text>
+
+  <rect x="20" y="380" width="350" height="64" rx="12" fill="#2D3340"/>
+  <text x="60" y="418" font-family="Helvetica" font-size="16" fill="#FFFFFF">Email</text>
+  <text x="330" y="418" font-family="Helvetica" font-size="12" fill="#7E8A99">aisha@example.com</text>
+
+  <rect x="20" y="460" width="350" height="64" rx="12" fill="#2D3340"/>
+  <text x="60" y="498" font-family="Helvetica" font-size="16" fill="#FF4444">Delete Account</text>
+
+</svg>

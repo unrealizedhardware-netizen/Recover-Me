@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <rect width="100%" height="100%" fill="#1A1D26"/>
+  <circle cx="195" cy="140" r="60" fill="#1E90FF" />
+  <text x="195" y="220" font-family="Helvetica" font-size="24" font-weight="700" fill="#FFFFFF" text-anchor="middle">Admin</text>
+  <text x="195" y="246" font-family="Helvetica" font-size="14" fill="#7E8A99" text-anchor="middle">admin@example.com</text>
+</svg>

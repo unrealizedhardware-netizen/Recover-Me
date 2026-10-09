@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <rect width="100%" height="100%" fill="#1A1D26"/>
+  <text x="26" y="96" font-family="Helvetica" font-size="20" font-weight="700" fill="#FFFFFF">Report Lost</text>
+  <rect x="20" y="140" width="350" height="140" rx="12" fill="#2D3340"/>
+  <text x="36" y="172" font-family="Helvetica" font-size="14" fill="#7E8A99">Item name</text>
+  <rect x="20" y="300" width="350" height="48" rx="12" fill="#2D3340"/>
+  <text x="36" y="332" font-family="Helvetica" font-size="14" fill="#7E8A99">Last seen location</text>
+  <rect x="20" y="372" width="350" height="48" rx="12" fill="#FF6B35"/>
+  <text x="195" y="404" font-family="Helvetica" font-size="16" font-weight="600" fill="#FFFFFF" text-anchor="middle">Submit</text>
+</svg>

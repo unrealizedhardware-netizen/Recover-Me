@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <rect width="100%" height="100%" fill="#1A1D26"/>
+  <text x="26" y="56" font-family="Helvetica" font-size="20" font-weight="700" fill="#FFFFFF">Home</text>
+  <!-- Tab bar sample -->
+  <rect x="0" y="780" width="390" height="64" fill="#2D3340"/>
+  <text x="48" y="820" font-family="Helvetica" font-size="12" fill="#7E8A99">Found</text>
+  <text x="148" y="820" font-family="Helvetica" font-size="12" fill="#7E8A99">Lost</text>
+  <text x="248" y="820" font-family="Helvetica" font-size="12" fill="#7E8A99">Chats</text>
+  <text x="348" y="820" font-family="Helvetica" font-size="12" fill="#7E8A99">Profile</text>
+</svg>

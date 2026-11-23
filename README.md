@@ -20,6 +20,14 @@ npm run build
 npm run preview
 ```
 
+## Cloudflare Pages
+
+Use the repository root with Node.js `22.12.0` or newer:
+
+- **Build command:** `npm run build`
+- **Build output directory:** `dist`
+- **Environment variables:** configure the `VITE_FIREBASE_*` and `VITE_UPLOAD_SIGNER_URL` values from `.env.example` in the Pages project settings.
+
 ## Connect Real Keys Later
 
 Copy `.env.example` to `.env` and fill in your Firebase (`VITE_FIREBASE_*` / `EXPO_PUBLIC_FIREBASE_*`) and optional upload signer (`VITE_UPLOAD_SIGNER_URL` / `EXPO_PUBLIC_UPLOAD_SIGNER_URL`) values.

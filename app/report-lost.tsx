@@ -4,7 +4,6 @@ import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import React, { useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
     Image,
     KeyboardAvoidingView,
     Platform,
@@ -20,6 +19,8 @@ import SafeAreaScreen from "../components/SafeAreaScreen";
 import { uploadToCloudflare } from "../constants/cloudflare";
 import { db } from "../constants/firebase";
 import { useAuth } from "../contexts/AuthContext";
+import { showAlert } from "../utils/dialog";
+import { validateReportForm } from "../utils/validation";
 
 export default function ReportLostScreen() {
   const insets = useSafeAreaInsets();
@@ -33,7 +34,6 @@ export default function ReportLostScreen() {
   const { user } = useAuth();
   const router = useRouter();
 
-  // Format date to DD-MM-YYYY
   const formatDate = (text: string) => {
     const cleaned = text.replace(/\D/g, "");
     let formatted = cleaned;
@@ -51,9 +51,9 @@ export default function ReportLostScreen() {
     return formatted;
   };
 
-  // Format phone to 03xx-xxxxxxx
   const formatPhone = (text: string) => {
     const cleaned = text.replace(/\D/g, "");
+    if (!cleaned) return "";
     if (cleaned.startsWith("0")) {
       const number = cleaned.slice(1);
       if (number.length >= 3) {
@@ -74,23 +74,16 @@ export default function ReportLostScreen() {
     }
   };
 
-  // Validate phone number
-  const validatePhone = (phone: string) => {
-    const cleaned = phone.replace(/\D/g, "");
-    return cleaned.length === 11 && cleaned.startsWith("03");
-  };
-
-  // Pick images from gallery
   const pickImages = async () => {
     if (imageUris.length >= 3) {
-      Alert.alert("Limit Reached", "You can only upload up to 3 photos");
+      showAlert("Limit Reached", "You can only upload up to 3 photos");
       return;
     }
 
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
 
     if (status !== "granted") {
-      Alert.alert(
+      showAlert(
         "Permission Required",
         "Please allow access to your photo library to upload images.",
       );
@@ -99,7 +92,6 @@ export default function ReportLostScreen() {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
-      //    MediaTypeOptions: ImagePicker.MediaTypeOptions.Images,
       allowsMultipleSelection: true,
       selectionLimit: 3 - imageUris.length,
       quality: 0.7,
@@ -111,55 +103,41 @@ export default function ReportLostScreen() {
     }
   };
 
-  // Remove image
   const removeImage = (index: number) => {
     setImageUris(imageUris.filter((_, i) => i !== index));
   };
 
-  // Submit report
   const handleSubmit = async () => {
-    // Validation
-    if (!itemName || !description || !location || !contactPhone) {
-      Alert.alert("Error", "Please fill in all required fields");
+    if (!user) {
+      showAlert("Error", "Please log in first.");
       return;
     }
 
-    // At least 2 photos required
-    if (imageUris.length < 2) {
-      Alert.alert(
-        "Error",
-        "Please upload at least 2 photos to verify your report",
-      );
-      return;
-    }
+    const validationError = validateReportForm({
+      requiredFields: [itemName, description, location, contactPhone],
+      imageCount: imageUris.length,
+      contactPhone,
+      date: dateLost || undefined,
+    });
 
-    // Validate phone
-    if (!validatePhone(contactPhone)) {
-      Alert.alert("Error", "Phone number must be in format: 03xx-xxxxxxx");
-      return;
-    }
-
-    // Validate date
-    if (dateLost && !/^\d{2}-\d{2}-\d{4}$/.test(dateLost)) {
-      Alert.alert("Error", "Date must be in DD-MM-YYYY format");
+    if (validationError) {
+      showAlert("Error", validationError);
       return;
     }
 
     setLoading(true);
     try {
-      // Upload images to Cloudflare
       const uploadPromises = imageUris.map((uri) =>
-        uploadToCloudflare(uri, "lost_items", user!.uid),
+        uploadToCloudflare(uri, "lost_items", user.uid),
       );
       const imageUrls = await Promise.all(uploadPromises);
 
-      // Save to Firestore
       await addDoc(collection(db, "lostItems"), {
-        userId: user?.uid,
-        userEmail: user?.email,
-        itemName,
-        description,
-        location,
+        userId: user.uid,
+        userEmail: user.email,
+        itemName: itemName.trim(),
+        description: description.trim(),
+        location: location.trim(),
         dateLost:
           dateLost ||
           new Date().toLocaleDateString("en-GB").replace(/\//g, "-"),
@@ -170,10 +148,10 @@ export default function ReportLostScreen() {
         updatedAt: serverTimestamp(),
       });
 
-      Alert.alert("Success", "Lost item reported successfully!");
+      showAlert("Success", "Lost item reported successfully!");
       router.back();
     } catch (error: any) {
-      Alert.alert("Error", error.message);
+      showAlert("Error", error.message);
     } finally {
       setLoading(false);
     }

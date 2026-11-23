@@ -4,7 +4,6 @@ import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -20,6 +19,8 @@ import SafeAreaScreen from "../components/SafeAreaScreen";
 import { uploadToCloudflare } from "../constants/cloudflare";
 import { db } from "../constants/firebase";
 import { useAuth } from "../contexts/AuthContext";
+import { showAlert } from "../utils/dialog";
+import { validateReportForm } from "../utils/validation";
 
 export default function ReportFoundScreen() {
   const insets = useSafeAreaInsets();
@@ -32,7 +33,6 @@ export default function ReportFoundScreen() {
   const { user } = useAuth();
   const router = useRouter();
 
-  // Format date to DD-MM-YYYY
   const formatDate = (text: string) => {
     const cleaned = text.replace(/\D/g, "");
     let formatted = cleaned;
@@ -52,6 +52,7 @@ export default function ReportFoundScreen() {
 
   const formatPhone = (text: string) => {
     const cleaned = text.replace(/\D/g, "");
+    if (!cleaned) return "";
     if (cleaned.startsWith("0")) {
       const number = cleaned.slice(1);
       if (number.length >= 3) {
@@ -72,21 +73,16 @@ export default function ReportFoundScreen() {
     }
   };
 
-  const validatePhone = (phone: string) => {
-    const cleaned = phone.replace(/\D/g, "");
-    return cleaned.length === 11 && cleaned.startsWith("03");
-  };
-
   const pickImages = async () => {
     if (imageUris.length >= 3) {
-      Alert.alert("Limit Reached", "You can only upload up to 3 photos");
+      showAlert("Limit Reached", "You can only upload up to 3 photos");
       return;
     }
 
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
 
     if (status !== "granted") {
-      Alert.alert(
+      showAlert(
         "Permission Required",
         "Please allow access to your photo library",
       );
@@ -111,42 +107,35 @@ export default function ReportFoundScreen() {
   };
 
   const handleSubmit = async () => {
-    if (!itemDescription || !locationFound || !contactPhone) {
-      Alert.alert("Error", "Please fill in all required fields");
+    if (!user) {
+      showAlert("Error", "Please log in first.");
       return;
     }
 
-    if (imageUris.length < 2) {
-      Alert.alert(
-        "Error",
-        "Please upload at least 2 photos to verify your report",
-      );
-      return;
-    }
+    const validationError = validateReportForm({
+      requiredFields: [itemDescription, locationFound, contactPhone],
+      imageCount: imageUris.length,
+      contactPhone,
+      date: dateFound || undefined,
+    });
 
-    if (!validatePhone(contactPhone)) {
-      Alert.alert("Error", "Phone number must be in format: 03xx-xxxxxxx");
-      return;
-    }
-
-    // Validate date format
-    if (dateFound && !/^\d{2}-\d{2}-\d{4}$/.test(dateFound)) {
-      Alert.alert("Error", "Date must be in DD-MM-YYYY format");
+    if (validationError) {
+      showAlert("Error", validationError);
       return;
     }
 
     setLoading(true);
     try {
       const uploadPromises = imageUris.map((uri) =>
-        uploadToCloudflare(uri, "found_items", user!.uid),
+        uploadToCloudflare(uri, "found_items", user.uid),
       );
       const imageUrls = await Promise.all(uploadPromises);
 
       await addDoc(collection(db, "foundItems"), {
-        userId: user?.uid,
-        userEmail: user?.email,
-        itemDescription,
-        locationFound,
+        userId: user.uid,
+        userEmail: user.email,
+        itemDescription: itemDescription.trim(),
+        locationFound: locationFound.trim(),
         dateFound:
           dateFound ||
           new Date().toLocaleDateString("en-GB").replace(/\//g, "-"),
@@ -157,10 +146,10 @@ export default function ReportFoundScreen() {
         updatedAt: serverTimestamp(),
       });
 
-      Alert.alert("Success", "Found item reported successfully!");
+      showAlert("Success", "Found item reported successfully!");
       router.back();
     } catch (error: any) {
-      Alert.alert("Error", error.message);
+      showAlert("Error", error.message);
     } finally {
       setLoading(false);
     }

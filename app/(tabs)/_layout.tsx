@@ -50,7 +50,7 @@ export default function TabsLayout() {
           fontSize: 11,
           fontWeight: "600",
         },
-        sceneContainerStyle: {
+        sceneStyle: {
           paddingBottom: insets.bottom,
         },
       }}

@@ -6,12 +6,13 @@ import {
   FlatList,
   TouchableOpacity,
   Image,
-  Alert,
   ActivityIndicator,
   TextInput,
 } from 'react-native';
 import { collection, query, orderBy, onSnapshot, doc, deleteDoc } from 'firebase/firestore';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { db } from '../../constants/firebase';
+import { showAlert, showConfirm } from '../../utils/dialog';
 
 interface Item {
   id: string;
@@ -29,6 +30,8 @@ export default function AdminReportsScreen() {
   const [filteredItems, setFilteredItems] = useState<Item[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const insets = useSafeAreaInsets();
+
   useEffect(() => {
     const lostQuery = query(
       collection(db, 'lostItems'),
@@ -40,22 +43,37 @@ export default function AdminReportsScreen() {
       orderBy('createdAt', 'desc')
     );
 
-    const unsubscribeLost = onSnapshot(lostQuery, (snapshot) => {
-      const items = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as Item[];
-      setLostItems(items);
-      setLoading(false);
-    });
+    const unsubscribeLost = onSnapshot(
+      lostQuery,
+      (snapshot) => {
+        const items = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data(),
+        })) as Item[];
+        setLostItems(items);
+        setLoading(false);
+      },
+      (error) => {
+        console.error('Admin lostItems snapshot error:', error);
+        setLoading(false);
+      }
+    );
 
-    const unsubscribeFound = onSnapshot(foundQuery, (snapshot) => {
-      const items = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as Item[];
-      setFoundItems(items);
-    });
+    const unsubscribeFound = onSnapshot(
+      foundQuery,
+      (snapshot) => {
+        const items = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data(),
+        })) as Item[];
+        setFoundItems(items);
+        setLoading(false);
+      },
+      (error) => {
+        console.error('Admin foundItems snapshot error:', error);
+        setLoading(false);
+      }
+    );
 
     return () => {
       unsubscribeLost();
@@ -81,25 +99,19 @@ export default function AdminReportsScreen() {
   }, [searchQuery, lostItems, foundItems, activeTab]);
 
   const handleDelete = (itemId: string, type: 'lost' | 'found') => {
-    Alert.alert(
+    showConfirm(
       'Delete Report',
       'Are you sure you want to delete this report?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const collectionName = type === 'lost' ? 'lostItems' : 'foundItems';
-              await deleteDoc(doc(db, collectionName, itemId));
-              Alert.alert('Success', 'Report deleted successfully');
-            } catch (error: any) {
-              Alert.alert('Error', error.message);
-            }
-          },
-        },
-      ]
+      async () => {
+        try {
+          const collectionName = type === 'lost' ? 'lostItems' : 'foundItems';
+          await deleteDoc(doc(db, collectionName, itemId));
+          showAlert('Success', 'Report deleted successfully');
+        } catch (error: any) {
+          showAlert('Error', error?.message || 'Failed to delete report.');
+        }
+      },
+      'Delete'
     );
   };
 
@@ -113,7 +125,7 @@ export default function AdminReportsScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
         <Text style={styles.title}>Admin Panel</Text>
       </View>
 

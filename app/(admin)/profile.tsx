@@ -7,11 +7,11 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Alert,
 } from 'react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { showAlert, showConfirm } from '../../utils/dialog';
 
 export default function AdminProfileScreen() {
   const { signOut } = useAuth();
@@ -19,23 +19,17 @@ export default function AdminProfileScreen() {
   const insets = useSafeAreaInsets();
 
   const handleLogOut = () => {
-    Alert.alert(
+    showConfirm(
       'Log Out',
       'Are you sure you want to log out?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Log Out',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await signOut();
-            } catch (error: any) {
-              Alert.alert('Error', error.message);
-            }
-          }
+      async () => {
+        try {
+          await signOut();
+        } catch (error: any) {
+          showAlert('Error', error?.message || 'Failed to log out.');
         }
-      ]
+      },
+      'Log Out',
     );
   };
 

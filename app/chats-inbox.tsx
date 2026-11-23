@@ -11,12 +11,12 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { db } from "../constants/firebase";
 import { useAuth } from "../contexts/AuthContext";
 
@@ -33,11 +33,15 @@ interface ChatPreview {
 export default function ChatsInboxScreen() {
   const { user } = useAuth();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [chats, setChats] = useState<ChatPreview[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
 
     const q = query(
       collection(db, "chats"),
@@ -45,14 +49,21 @@ export default function ChatsInboxScreen() {
       orderBy("updatedAt", "desc"),
     );
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const data: ChatPreview[] = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      })) as ChatPreview[];
-      setChats(data);
-      setLoading(false);
-    });
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const data: ChatPreview[] = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+        })) as ChatPreview[];
+        setChats(data);
+        setLoading(false);
+      },
+      (error) => {
+        console.error("Chats inbox listener error:", error);
+        setLoading(false);
+      },
+    );
 
     return unsubscribe;
   }, [user]);
@@ -124,8 +135,7 @@ export default function ChatsInboxScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: Math.max(insets.top + 12, 20) }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
         </TouchableOpacity>
@@ -166,7 +176,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#2D3340",
-    paddingTop: Platform.OS === "ios" ? 54 : 40,
     paddingBottom: 16,
     paddingHorizontal: 16,
     gap: 12,

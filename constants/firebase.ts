@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { initializeApp } from "firebase/app";
-import { Auth, getAuth, initializeAuth } from "firebase/auth";
+import { getApp, getApps, initializeApp } from "firebase/app";
+import { type Auth, getAuth, initializeAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { Platform } from "react-native";
 
@@ -13,22 +13,35 @@ const firebaseConfig = {
   appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID || "",
 };
 
-export const ADMIN_EMAIL =
-  process.env.EXPO_PUBLIC_ADMIN_EMAIL || "admin@recoverme.com";
-export const ADMIN_PASSWORD =
-  process.env.EXPO_PUBLIC_ADMIN_PASSWORD || "Admin@123456";
+export const ADMIN_EMAIL = (
+  process.env.EXPO_PUBLIC_ADMIN_EMAIL || "admin@recoverme.com"
+).toLowerCase();
 
-const app = initializeApp(firebaseConfig);
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId,
+);
+
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
 let auth: Auth;
 
 if (Platform.OS === "web") {
   auth = getAuth(app);
 } else {
-  const { getReactNativePersistence } = require("firebase/auth");
-  auth = initializeAuth(app, {
-    persistence: getReactNativePersistence(AsyncStorage),
-  });
+  try {
+    const firebaseAuthModule = require("firebase/auth") as {
+      getReactNativePersistence?: (storage: unknown) => unknown;
+    };
+    const persistence = firebaseAuthModule.getReactNativePersistence
+      ? firebaseAuthModule.getReactNativePersistence(AsyncStorage)
+      : undefined;
+
+    auth = persistence
+      ? initializeAuth(app, { persistence: persistence as any })
+      : getAuth(app);
+  } catch {
+    auth = getAuth(app);
+  }
 }
 
 export { auth };

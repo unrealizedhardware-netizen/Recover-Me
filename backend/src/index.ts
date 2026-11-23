@@ -34,6 +34,7 @@ const {
   R2_BUCKET_NAME = "",
   R2_PUBLIC_URL = "",
   ADMIN_EMAILS = "",
+  CORS_ORIGIN = "*",
 } = process.env;
 
 if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY || !R2_SECRET_KEY || !R2_BUCKET_NAME) {
@@ -57,7 +58,26 @@ const s3 = new S3Client({
   },
 });
 
+const allowedOrigins = CORS_ORIGIN.split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 const app = express();
+app.use((req, res, next) => {
+  const requestOrigin = req.headers.origin;
+  if (allowedOrigins.includes("*")) {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+  } else if (requestOrigin && allowedOrigins.includes(requestOrigin)) {
+    res.setHeader("Access-Control-Allow-Origin", requestOrigin);
+    res.setHeader("Vary", "Origin");
+  }
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+  return next();
+});
 app.use(express.json({ limit: "1mb" }));
 
 function isAllowedFolder(input: unknown): input is UploadFolder {
@@ -255,6 +275,6 @@ app.post("/delete-user-photos", async (req, res) => {
   }
 });
 
-app.listen(Number(PORT), () => {
-  console.log(`R2 signer listening on :${PORT}`);
+app.listen(Number(PORT), "0.0.0.0", () => {
+  console.log(`R2 signer listening on 0.0.0.0:${PORT}`);
 });

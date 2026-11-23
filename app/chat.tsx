@@ -16,7 +16,6 @@ import {
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -27,11 +26,14 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-  Dimensions,
+  useWindowDimensions,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../contexts/AuthContext";
 import { db } from "../constants/firebase";
 import { uploadToCloudflare } from "../constants/cloudflare";
+import { showAlert } from "../utils/dialog";
+import { buildChatId, getChatPreview } from "../utils/chat";
 
 interface Message {
   id: string;
@@ -45,17 +47,23 @@ interface Message {
   createdAt: any;
 }
 
-const { width } = Dimensions.get("window");
+function getParamString(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) return value[0] || "";
+  return value || "";
+}
 
 // ─── Video message bubble ────────────────────────────────────────────────────
-function VideoMessage({ url }: { url: string }) {
+function VideoMessage({ url, width }: { url: string; width: number }) {
   const player = useVideoPlayer(url, (p) => {
     p.loop = false;
   });
   return (
     <VideoView
       player={player}
-      style={styles.chatVideo}
+      style={[
+        styles.chatVideo,
+        { width: Math.min(width * 0.6, 320), height: Math.min(width * 0.4, 220) },
+      ]}
       allowsFullscreen
       allowsPictureInPicture={false}
       contentFit="cover"
@@ -64,7 +72,15 @@ function VideoMessage({ url }: { url: string }) {
 }
 
 // ─── Audio message bubble ────────────────────────────────────────────────────
-function AudioMessage({ url, duration }: { url: string; duration?: number }) {
+function AudioMessage({
+  url,
+  duration,
+  width,
+}: {
+  url: string;
+  duration?: number;
+  width: number;
+}) {
   const [sound, setSound] = useState<Audio.Sound | null>(null);
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
@@ -72,36 +88,38 @@ function AudioMessage({ url, duration }: { url: string; duration?: number }) {
 
   useEffect(() => {
     return () => {
-      sound?.unloadAsync();
+      sound?.unloadAsync().catch(() => {});
     };
   }, [sound]);
 
   const togglePlay = async () => {
-    if (!sound) {
-      const { sound: newSound } = await Audio.Sound.createAsync(
-        { uri: url },
-        { shouldPlay: true },
-        (status) => {
-          if (status.isLoaded) {
-            setPosition(status.positionMillis || 0);
-            setTotalDuration(status.durationMillis || duration || 0);
-            if (status.didJustFinish) {
-              setPlaying(false);
-              setPosition(0);
+    try {
+      if (!sound) {
+        const { sound: newSound } = await Audio.Sound.createAsync(
+          { uri: url },
+          { shouldPlay: true },
+          (status) => {
+            if (status.isLoaded) {
+              setPosition(status.positionMillis || 0);
+              setTotalDuration(status.durationMillis || duration || 0);
+              if (status.didJustFinish) {
+                setPlaying(false);
+                setPosition(0);
+              }
             }
-          }
-        }
-      );
-      setSound(newSound);
-      setPlaying(true);
-    } else {
-      if (playing) {
+          },
+        );
+        setSound(newSound);
+        setPlaying(true);
+      } else if (playing) {
         await sound.pauseAsync();
         setPlaying(false);
       } else {
         await sound.playAsync();
         setPlaying(true);
       }
+    } catch (error: any) {
+      showAlert("Audio Error", error?.message || "Could not play audio.");
     }
   };
 
@@ -112,10 +130,13 @@ function AudioMessage({ url, duration }: { url: string; duration?: number }) {
     return `${m}:${s.toString().padStart(2, "0")}`;
   };
 
-  const progress = totalDuration > 0 ? position / totalDuration : 0;
+  const progress = totalDuration > 0 ? Math.min(1, position / totalDuration) : 0;
 
   return (
-    <TouchableOpacity style={styles.audioRow} onPress={togglePlay}>
+    <TouchableOpacity
+      style={[styles.audioRow, { minWidth: Math.min(width * 0.45, 220) }]}
+      onPress={togglePlay}
+    >
       <Ionicons
         name={playing ? "pause-circle" : "play-circle"}
         size={36}
@@ -135,14 +156,22 @@ function AudioMessage({ url, duration }: { url: string; duration?: number }) {
 
 // ─── Main Chat Screen ────────────────────────────────────────────────────────
 export default function ChatScreen() {
-  const { itemId, itemTitle, ownerId, ownerName } = useLocalSearchParams<{
-    itemId: string;
-    itemTitle: string;
-    ownerId: string;
-    ownerName: string;
+  const params = useLocalSearchParams<{
+    itemId?: string | string[];
+    itemTitle?: string | string[];
+    ownerId?: string | string[];
+    ownerName?: string | string[];
   }>();
+
+  const itemId = getParamString(params.itemId);
+  const itemTitle = getParamString(params.itemTitle) || "Listing";
+  const ownerId = getParamString(params.ownerId);
+  const ownerName = getParamString(params.ownerName) || "Owner";
+
   const { user } = useAuth();
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState("");
@@ -156,10 +185,14 @@ export default function ChatScreen() {
   const recordingStartTime = useRef<number>(0);
 
   const flatListRef = useRef<FlatList>(null);
-  const chatId = [user?.uid, ownerId, itemId].sort().join("_");
+  const chatId = user && ownerId && itemId ? buildChatId(user.uid, ownerId, itemId) : "";
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !ownerId || !itemId || !chatId) {
+      setLoading(false);
+      return;
+    }
+
     const chatRef = doc(db, "chats", chatId);
     setDoc(
       chatRef,
@@ -169,29 +202,39 @@ export default function ChatScreen() {
         participants: [user.uid, ownerId],
         participantNames: {
           [user.uid]: user.displayName || user.email || "User",
-          [ownerId]: ownerName || "Owner",
+          [ownerId]: ownerName,
         },
         updatedAt: serverTimestamp(),
       },
-      { merge: true }
-    );
+      { merge: true },
+    ).catch((err) => {
+      console.error("Failed to initialize chat metadata:", err);
+    });
 
     const q = query(
       collection(db, "chats", chatId, "messages"),
-      orderBy("createdAt", "asc")
+      orderBy("createdAt", "asc"),
     );
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setMessages(
-        snapshot.docs.map((d) => ({ id: d.id, ...d.data() })) as Message[]
-      );
-      setLoading(false);
-    });
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        setMessages(
+          snapshot.docs.map((d) => ({ id: d.id, ...d.data() })) as Message[],
+        );
+        setLoading(false);
+      },
+      (error) => {
+        console.error("Chat messages snapshot error:", error);
+        setLoading(false);
+        showAlert("Error", "Could not load chat messages.");
+      },
+    );
     return unsubscribe;
   }, [chatId, itemId, itemTitle, ownerId, ownerName, user]);
 
   // ── Send text ──────────────────────────────────────────────────────────────
   const sendTextMessage = async () => {
-    if (!inputText.trim() || !user || sending) return;
+    if (!inputText.trim() || !user || !chatId || sending) return;
     const text = inputText.trim();
     setInputText("");
     setSending(true);
@@ -204,11 +247,14 @@ export default function ChatScreen() {
       });
       await setDoc(
         doc(db, "chats", chatId),
-        { lastMessage: text, updatedAt: serverTimestamp() },
-        { merge: true }
+        {
+          lastMessage: getChatPreview({ text }),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
       );
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      showAlert("Send Failed", e?.message || "Could not send message.");
     } finally {
       setSending(false);
     }
@@ -216,10 +262,13 @@ export default function ChatScreen() {
 
   // ── Send photo ─────────────────────────────────────────────────────────────
   const pickAndSendPhoto = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert("Permission Required", "Please allow access to your photo library.");
-      return;
+    if (!user || !chatId) return;
+    if (Platform.OS !== "web") {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== "granted") {
+        showAlert("Permission Required", "Please allow access to your photo library.");
+        return;
+      }
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
@@ -232,21 +281,24 @@ export default function ChatScreen() {
       const imageUrl = await uploadToCloudflare(
         result.assets[0].uri,
         "chat_photos",
-        user!.uid
+        user.uid,
       );
       await addDoc(collection(db, "chats", chatId, "messages"), {
         imageUrl,
-        senderId: user!.uid,
-        senderName: user!.displayName || user!.email || "User",
+        senderId: user.uid,
+        senderName: user.displayName || user.email || "User",
         createdAt: serverTimestamp(),
       });
       await setDoc(
         doc(db, "chats", chatId),
-        { lastMessage: "📷 Photo", updatedAt: serverTimestamp() },
-        { merge: true }
+        {
+          lastMessage: getChatPreview({ imageUrl }),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
       );
     } catch (e: any) {
-      Alert.alert("Upload Failed", e.message);
+      showAlert("Upload Failed", e?.message || "Could not upload photo.");
     } finally {
       setSending(false);
     }
@@ -254,10 +306,13 @@ export default function ChatScreen() {
 
   // ── Send video ─────────────────────────────────────────────────────────────
   const pickAndSendVideo = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert("Permission Required", "Please allow access to your photo library.");
-      return;
+    if (!user || !chatId) return;
+    if (Platform.OS !== "web") {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== "granted") {
+        showAlert("Permission Required", "Please allow access to your photo library.");
+        return;
+      }
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["videos"],
@@ -271,21 +326,24 @@ export default function ChatScreen() {
       const videoUrl = await uploadToCloudflare(
         result.assets[0].uri,
         "chat_videos",
-        user!.uid
+        user.uid,
       );
       await addDoc(collection(db, "chats", chatId, "messages"), {
         videoUrl,
-        senderId: user!.uid,
-        senderName: user!.displayName || user!.email || "User",
+        senderId: user.uid,
+        senderName: user.displayName || user.email || "User",
         createdAt: serverTimestamp(),
       });
       await setDoc(
         doc(db, "chats", chatId),
-        { lastMessage: "🎥 Video", updatedAt: serverTimestamp() },
-        { merge: true }
+        {
+          lastMessage: getChatPreview({ videoUrl }),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
       );
     } catch (e: any) {
-      Alert.alert("Upload Failed", e.message);
+      showAlert("Upload Failed", e?.message || "Could not upload video.");
     } finally {
       setSending(false);
     }
@@ -293,10 +351,18 @@ export default function ChatScreen() {
 
   // ── Voice recording ────────────────────────────────────────────────────────
   const startRecording = async () => {
+    if (Platform.OS === "web") {
+      showAlert(
+        "Voice Notes",
+        "Voice recording in Expo Web is limited across browsers. Use the web app or native Android/iOS app to record voice notes.",
+      );
+      return;
+    }
+
     try {
       const { status } = await Audio.requestPermissionsAsync();
       if (status !== "granted") {
-        Alert.alert("Permission Required", "Please allow microphone access.");
+        showAlert("Permission Required", "Please allow microphone access.");
         return;
       }
       await Audio.setAudioModeAsync({
@@ -304,18 +370,18 @@ export default function ChatScreen() {
         playsInSilentModeIOS: true,
       });
       const { recording: newRecording } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY
+        Audio.RecordingOptionsPresets.HIGH_QUALITY,
       );
       setRecording(newRecording);
       setIsRecording(true);
       recordingStartTime.current = Date.now();
     } catch (e: any) {
-      Alert.alert("Error", "Could not start recording: " + e.message);
+      showAlert("Error", "Could not start recording: " + (e?.message || "Unknown error"));
     }
   };
 
   const stopAndSendRecording = async () => {
-    if (!recording) return;
+    if (!recording || !user || !chatId) return;
     setIsRecording(false);
     setSending(true);
     try {
@@ -327,21 +393,24 @@ export default function ChatScreen() {
 
       if (!uri) throw new Error("No recording URI");
 
-      const audioUrl = await uploadToCloudflare(uri, "chat_audio", user!.uid);
+      const audioUrl = await uploadToCloudflare(uri, "chat_audio", user.uid);
       await addDoc(collection(db, "chats", chatId, "messages"), {
         audioUrl,
         audioDuration: durationMs,
-        senderId: user!.uid,
-        senderName: user!.displayName || user!.email || "User",
+        senderId: user.uid,
+        senderName: user.displayName || user.email || "User",
         createdAt: serverTimestamp(),
       });
       await setDoc(
         doc(db, "chats", chatId),
-        { lastMessage: "🎤 Voice note", updatedAt: serverTimestamp() },
-        { merge: true }
+        {
+          lastMessage: getChatPreview({ audioUrl }),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
       );
     } catch (e: any) {
-      Alert.alert("Upload Failed", e.message);
+      showAlert("Upload Failed", e?.message || "Could not upload voice note.");
     } finally {
       setSending(false);
     }
@@ -365,6 +434,8 @@ export default function ChatScreen() {
     });
   };
 
+  const imageSize = Math.min(width * 0.55, 280);
+
   const renderMessage = ({ item }: { item: Message }) => {
     const isMe = item.senderId === user?.uid;
     return (
@@ -380,14 +451,14 @@ export default function ChatScreen() {
           <TouchableOpacity onPress={() => setPreviewImage(item.imageUrl!)}>
             <Image
               source={{ uri: item.imageUrl }}
-              style={styles.chatImage}
+              style={[styles.chatImage, { width: imageSize, height: imageSize }]}
               resizeMode="cover"
             />
           </TouchableOpacity>
         ) : item.videoUrl ? (
-          <VideoMessage url={item.videoUrl} />
+          <VideoMessage url={item.videoUrl} width={width} />
         ) : item.audioUrl ? (
-          <AudioMessage url={item.audioUrl} duration={item.audioDuration} />
+          <AudioMessage url={item.audioUrl} duration={item.audioDuration} width={width} />
         ) : (
           <Text style={styles.messageText}>{item.text}</Text>
         )}
@@ -401,6 +472,17 @@ export default function ChatScreen() {
     return (
       <View style={styles.centered}>
         <Text style={styles.errorText}>Please log in to chat.</Text>
+      </View>
+    );
+  }
+
+  if (!itemId || !ownerId) {
+    return (
+      <View style={styles.centered}>
+        <Text style={styles.errorText}>Chat details are missing.</Text>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <Text style={styles.backBtnText}>Go Back</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -423,13 +505,13 @@ export default function ChatScreen() {
       keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
     >
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 8 }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.headerBack}>
           <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
         </TouchableOpacity>
         <View style={styles.headerInfo}>
           <Text style={styles.headerName} numberOfLines={1}>
-            {ownerName || "Owner"}
+            {ownerName}
           </Text>
           <Text style={styles.headerSub} numberOfLines={1}>
             Re: {itemTitle}
@@ -473,7 +555,7 @@ export default function ChatScreen() {
       )}
 
       {/* Input Row */}
-      <View style={styles.inputRow}>
+      <View style={[styles.inputRow, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         {/* Photo */}
         <TouchableOpacity
           style={styles.iconBtn}
@@ -544,7 +626,7 @@ export default function ChatScreen() {
       >
         <View style={styles.previewContainer}>
           <TouchableOpacity
-            style={styles.previewClose}
+            style={[styles.previewClose, { top: Math.max(insets.top, 16) + 8 }]}
             onPress={() => setPreviewImage(null)}
           >
             <Ionicons name="close" size={32} color="#FFFFFF" />
@@ -552,7 +634,7 @@ export default function ChatScreen() {
           {previewImage && (
             <Image
               source={{ uri: previewImage }}
-              style={styles.previewImage}
+              style={[styles.previewImage, { width }]}
               resizeMode="contain"
             />
           )}
@@ -575,7 +657,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#2D3340",
-    paddingTop: Platform.OS === "ios" ? 54 : 40,
     paddingBottom: 16,
     paddingHorizontal: 16,
     gap: 12,
@@ -609,20 +690,15 @@ const styles = StyleSheet.create({
   },
   messageText: { color: "#FFFFFF", fontSize: 15, lineHeight: 20 },
   chatImage: {
-    width: width * 0.55,
-    height: width * 0.55,
     borderRadius: 10,
   },
   chatVideo: {
-    width: width * 0.6,
-    height: width * 0.4,
     borderRadius: 10,
   },
   audioRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    minWidth: width * 0.45,
   },
   audioInfo: { flex: 1, gap: 4 },
   audioTrack: {
@@ -664,7 +740,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-end",
     padding: 10,
-    paddingBottom: Platform.OS === "ios" ? 28 : 10,
     backgroundColor: "#2D3340",
     gap: 6,
   },
@@ -711,12 +786,11 @@ const styles = StyleSheet.create({
   },
   previewClose: {
     position: "absolute",
-    top: Platform.OS === "ios" ? 54 : 40,
     right: 20,
     zIndex: 10,
     backgroundColor: "rgba(0,0,0,0.5)",
     borderRadius: 20,
     padding: 8,
   },
-  previewImage: { width, height: "80%" },
+  previewImage: { height: "80%" },
 });

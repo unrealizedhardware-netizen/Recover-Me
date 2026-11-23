@@ -23,9 +23,12 @@ export default function RootLayout() {
             headerTintColor: "#FFFFFF",
           }}
         >
+          <Stack.Screen name="index" />
           <Stack.Screen name="(auth)" />
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="(admin)" />
+          <Stack.Screen name="chats-inbox" />
+          <Stack.Screen name="chat" />
           <Stack.Screen
             name="report-lost"
             options={{

@@ -7,7 +7,6 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  Alert,
   TextInput,
   ActivityIndicator,
   Image,
@@ -17,6 +16,7 @@ import { db } from '../../constants/firebase';
 import { deleteUserPhotos } from '../../constants/cloudflare';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { showAlert, showConfirm } from '../../utils/dialog';
 
 interface UserData {
   id: string;
@@ -85,49 +85,44 @@ export default function AdminUsersScreen() {
       setFilteredUsers(usersData);
       setTotalUsers(usersData.length);
     } catch (error: any) {
-      Alert.alert('Error', error.message);
+      showAlert('Error', error?.message || 'Failed to load users.');
     } finally {
       setLoading(false);
     }
   };
 
-  const deleteUser = async (userId: string, userName: string) => {
-    Alert.alert(
+  const deleteUser = (userId: string, userName: string) => {
+    showConfirm(
       'Delete User',
       `Are you sure you want to permanently delete ${userName} and all their data?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const lostQuery = query(collection(db, 'lostItems'), where('userId', '==', userId));
-              const foundQuery = query(collection(db, 'foundItems'), where('userId', '==', userId));
-              
-              const [lostSnapshot, foundSnapshot] = await Promise.all([
-                getDocs(lostQuery),
-                getDocs(foundQuery)
-              ]);
+      async () => {
+        try {
+          const lostQuery = query(collection(db, 'lostItems'), where('userId', '==', userId));
+          const foundQuery = query(collection(db, 'foundItems'), where('userId', '==', userId));
 
-              for (const item of lostSnapshot.docs) {
-                await deleteDoc(doc(db, 'lostItems', item.id));
-              }
-              for (const item of foundSnapshot.docs) {
-                await deleteDoc(doc(db, 'foundItems', item.id));
-              }
+          const [lostSnapshot, foundSnapshot] = await Promise.all([
+            getDocs(lostQuery),
+            getDocs(foundQuery),
+          ]);
 
-              await deleteUserPhotos(userId);
-              await deleteDoc(doc(db, 'users', userId));
+          for (const item of lostSnapshot.docs) {
+            await deleteDoc(doc(db, 'lostItems', item.id));
+          }
+          for (const item of foundSnapshot.docs) {
+            await deleteDoc(doc(db, 'foundItems', item.id));
+          }
 
-              setUsers(prev => prev.filter(u => u.id !== userId));
-              Alert.alert('Success', `${userName} has been deleted.`);
-            } catch (error: any) {
-              Alert.alert('Error', error.message);
-            }
-          },
-        },
-      ]
+          await deleteUserPhotos(userId);
+          await deleteDoc(doc(db, 'users', userId));
+
+          setUsers(prev => prev.filter(u => u.id !== userId));
+          setTotalUsers(prev => Math.max(0, prev - 1));
+          showAlert('Success', `${userName} has been deleted.`);
+        } catch (error: any) {
+          showAlert('Error', error?.message || 'Failed to delete user.');
+        }
+      },
+      'Delete',
     );
   };
 

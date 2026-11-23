@@ -1,11 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { doc, getDoc } from "firebase/firestore";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
-    Dimensions,
     Image,
     Linking,
     Modal,
@@ -13,11 +11,13 @@ import {
     StyleSheet,
     Text,
     TouchableOpacity,
+    useWindowDimensions,
     View,
 } from "react-native";
 import SafeAreaScreen from "../components/SafeAreaScreen";
 import { db } from "../constants/firebase";
 import { useAuth } from "../contexts/AuthContext";
+import { showAlert } from "../utils/dialog";
 
 interface ItemData {
   id: string;
@@ -28,19 +28,22 @@ interface ItemData {
   status: string;
   createdAt: any;
   updatedAt: any;
-  // Additional fields for lost/found items
   itemName?: string;
   itemDescription?: string;
   description?: string;
   location?: string;
   locationFound?: string;
   dateLost?: string;
+  dateFound?: string;
 }
 
-const { width } = Dimensions.get("window");
-
 export default function ItemDetailsScreen() {
-  const { itemId, type } = useLocalSearchParams();
+  const params = useLocalSearchParams();
+  const itemId = Array.isArray(params.itemId) ? params.itemId[0] : params.itemId;
+  const type = Array.isArray(params.type) ? params.type[0] : params.type;
+  const { width } = useWindowDimensions();
+  const modalScrollRef = useRef<ScrollView>(null);
+
   const [item, setItem] = useState<ItemData | null>(null);
   const [userData, setUserData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -50,9 +53,13 @@ export default function ItemDetailsScreen() {
   const { user } = useAuth();
 
   const loadItem = useCallback(async () => {
+    if (!itemId) {
+      setLoading(false);
+      return;
+    }
     try {
       const collectionName = type === "lost" ? "lostItems" : "foundItems";
-      const docRef = doc(db, collectionName, itemId as string);
+      const docRef = doc(db, collectionName, itemId);
       const docSnap = await getDoc(docRef);
 
       if (docSnap.exists()) {
@@ -62,7 +69,6 @@ export default function ItemDetailsScreen() {
         } as ItemData;
         setItem(itemData);
 
-        // Fetch user data
         if (itemData.userId) {
           const userDocRef = doc(db, "users", itemData.userId);
           const userDocSnap = await getDoc(userDocRef);
@@ -71,11 +77,11 @@ export default function ItemDetailsScreen() {
           }
         }
       } else {
-        Alert.alert("Error", "Item not found");
+        showAlert("Error", "Item not found");
         router.back();
       }
     } catch (error: any) {
-      Alert.alert("Error", error.message);
+      showAlert("Error", error.message);
     } finally {
       setLoading(false);
     }
@@ -85,12 +91,45 @@ export default function ItemDetailsScreen() {
     loadItem();
   }, [loadItem]);
 
-  const handleCall = (phone: string) => {
-    Linking.openURL(`tel:${phone}`);
+  useEffect(() => {
+    if (isImageViewerOpen) {
+      const timer = setTimeout(() => {
+        modalScrollRef.current?.scrollTo({
+          x: selectedImageIndex * width,
+          y: 0,
+          animated: false,
+        });
+      }, 20);
+      return () => clearTimeout(timer);
+    }
+  }, [isImageViewerOpen, selectedImageIndex, width]);
+
+  const handleCall = async (phone: string) => {
+    try {
+      const url = `tel:${phone}`;
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
+        showAlert("Phone Number", phone);
+      }
+    } catch {
+      showAlert("Phone Number", phone);
+    }
   };
 
-  const handleEmail = (email: string) => {
-    Linking.openURL(`mailto:${email}`);
+  const handleEmail = async (email: string) => {
+    try {
+      const url = `mailto:${email}`;
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
+        showAlert("Email Address", email);
+      }
+    } catch {
+      showAlert("Email Address", email);
+    }
   };
 
   const openImageViewer = (index: number) => {
@@ -113,12 +152,16 @@ export default function ItemDetailsScreen() {
   const isLost = type === "lost";
   const title = isLost ? item.itemName : item.itemDescription;
   const location = isLost ? item.location : item.locationFound;
+  const posterFullName =
+    userData?.displayName ||
+    [userData?.firstName, userData?.lastName].filter(Boolean).join(" ").trim() ||
+    item.userEmail ||
+    "Anonymous";
 
   return (
     <SafeAreaScreen>
       <View style={styles.container}>
         <ScrollView style={styles.scrollView}>
-          {/* Image Gallery - Horizontal Scroll */}
           {item.imageUrls && item.imageUrls.length > 0 ? (
             <ScrollView
               horizontal
@@ -134,19 +177,18 @@ export default function ItemDetailsScreen() {
                 >
                   <Image
                     source={{ uri: url }}
-                    style={styles.image}
+                    style={[styles.image, { width }]}
                     resizeMode="cover"
                   />
                 </TouchableOpacity>
               ))}
             </ScrollView>
           ) : (
-            <View style={[styles.image, styles.placeholderImage]}>
+            <View style={[styles.image, styles.placeholderImage, { width }]}>
               <Ionicons name="image-outline" size={80} color="#7E8A99" />
             </View>
           )}
 
-          {/* Image Counter */}
           {item.imageUrls && item.imageUrls.length > 1 && (
             <View style={styles.imageCounter}>
               <Ionicons name="images-outline" size={16} color="#FFFFFF" />
@@ -180,10 +222,12 @@ export default function ItemDetailsScreen() {
                 </Text>
                 <Text style={styles.detailValue}>
                   {isLost
-                    ? item.dateLost
-                    : item.createdAt
+                    ? item.dateLost || "Recently"
+                    : item.dateFound ||
+                      item.createdAt
                         ?.toDate?.()
-                        ?.toLocaleDateString?.("en-GB") || "Recently"}
+                        ?.toLocaleDateString?.("en-GB") ||
+                      "Recently"}
                 </Text>
               </View>
 
@@ -194,18 +238,13 @@ export default function ItemDetailsScreen() {
               </View>
             </View>
 
-            {/* Posted By Section */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Posted By</Text>
 
               <View style={styles.detailRow}>
                 <Ionicons name="person-outline" size={20} color="#7E8A99" />
                 <Text style={styles.detailLabel}>Name</Text>
-                <Text style={styles.detailValue}>
-                  {userData?.displayName ||
-                    userData?.firstName + " " + userData?.lastName ||
-                    "Anonymous"}
-                </Text>
+                <Text style={styles.detailValue}>{posterFullName}</Text>
               </View>
 
               <View style={styles.detailRow}>
@@ -217,7 +256,6 @@ export default function ItemDetailsScreen() {
               </View>
             </View>
 
-            {/* Contact Information */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Contact Information</Text>
 
@@ -249,8 +287,6 @@ export default function ItemDetailsScreen() {
                 </TouchableOpacity>
               )}
 
-              {/*Chat button it is shown only if the viewer is nopt the detail owner
-               */}
               {user && user.uid !== item.userId && (
                 <TouchableOpacity
                   style={styles.chatButton}
@@ -261,12 +297,7 @@ export default function ItemDetailsScreen() {
                         itemId: item.id,
                         itemTitle: title || "Item",
                         ownerId: item.userId,
-                        ownerName:
-                          userData?.displayName ||
-                          (userData?.firstName
-                            ? `${userData.firstName} ${userData.lastName}`
-                            : item.userEmail) ||
-                          "Owner",
+                        ownerName: posterFullName,
                       },
                     })
                   }
@@ -280,7 +311,6 @@ export default function ItemDetailsScreen() {
           <View style={{ height: 100 }} />
         </ScrollView>
 
-        {/* Image Viewer Modal */}
         <Modal
           visible={isImageViewerOpen}
           transparent={true}
@@ -296,16 +326,20 @@ export default function ItemDetailsScreen() {
             </TouchableOpacity>
 
             <ScrollView
+              ref={modalScrollRef}
               horizontal
               pagingEnabled
               showsHorizontalScrollIndicator={false}
-              contentOffset={{ x: selectedImageIndex * width, y: 0 }}
+              onMomentumScrollEnd={(ev) => {
+                const idx = Math.round(ev.nativeEvent.contentOffset.x / width);
+                setSelectedImageIndex(idx);
+              }}
             >
               {item.imageUrls?.map((url: string, index: number) => (
-                <View key={index} style={styles.fullImageContainer}>
+                <View key={index} style={[styles.fullImageContainer, { width }]}>
                   <Image
                     source={{ uri: url }}
-                    style={styles.fullImage}
+                    style={[styles.fullImage, { width }]}
                     resizeMode="contain"
                   />
                 </View>
@@ -342,7 +376,6 @@ const styles = StyleSheet.create({
     height: 300,
   },
   image: {
-    width: width,
     height: 300,
     backgroundColor: "#2D3340",
   },
@@ -474,13 +507,11 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   fullImageContainer: {
-    width: width,
     height: "100%",
     justifyContent: "center",
     alignItems: "center",
   },
   fullImage: {
-    width: width,
     height: "80%",
   },
   imageIndicator: {

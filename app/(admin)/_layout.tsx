@@ -45,7 +45,7 @@ export default function AdminLayout() {
           fontWeight: '600',
         },
         // ✅ FIX #1: Prevent content from being hidden behind the tab bar
-        sceneContainerStyle: {
+        sceneStyle: {
           paddingBottom: insets.bottom,
         },
       }}>

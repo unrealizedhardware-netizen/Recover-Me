@@ -15,7 +15,6 @@ import {
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   StyleSheet,
@@ -27,6 +26,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { deleteFromCloudflare } from "../../constants/cloudflare";
 import { db } from "../../constants/firebase";
+import { showAlert, showConfirm } from "../../utils/dialog";
 interface Item {
   id: string;
   itemName?: string;
@@ -56,22 +56,39 @@ export default function AdminPostsScreen() {
       orderBy("createdAt", "desc"),
     );
 
-    const unsubscribeLost = onSnapshot(lostQuery, (snapshot) => {
-      const items = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as Item[];
-      setLostItems(items);
-      setLoading(false);
-    });
+    const unsubscribeLost = onSnapshot(
+      lostQuery,
+      (snapshot) => {
+        const items = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        })) as Item[];
+        setLostItems(items);
+        setLoading(false);
+      },
+      (error) => {
+        console.error("Admin lostItems snapshot error:", error);
+        setLoading(false);
+        showAlert("Error", "Could not load lost reports.");
+      },
+    );
 
-    const unsubscribeFound = onSnapshot(foundQuery, (snapshot) => {
-      const items = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as Item[];
-      setFoundItems(items);
-    });
+    const unsubscribeFound = onSnapshot(
+      foundQuery,
+      (snapshot) => {
+        const items = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        })) as Item[];
+        setFoundItems(items);
+        setLoading(false);
+      },
+      (error) => {
+        console.error("Admin foundItems snapshot error:", error);
+        setLoading(false);
+        showAlert("Error", "Could not load found reports.");
+      },
+    );
 
     return () => {
       unsubscribeLost();
@@ -98,34 +115,27 @@ export default function AdminPostsScreen() {
 
   // ✅ FIX #6: Admin delete now also removes images from Cloudflare
   const handleDelete = (item: Item, type: "lost" | "found") => {
-    Alert.alert(
+    showConfirm(
       "Delete Report",
       "Are you sure you want to delete this report? This will also delete the associated images.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              const collectionName =
-                type === "lost" ? "lostItems" : "foundItems";
-              await deleteDoc(doc(db, collectionName, item.id));
+      async () => {
+        try {
+          const collectionName = type === "lost" ? "lostItems" : "foundItems";
+          await deleteDoc(doc(db, collectionName, item.id));
 
-              // ✅ FIX #6: Delete images from Cloudflare too
-              if (item.imageUrls && item.imageUrls.length > 0) {
-                for (const url of item.imageUrls) {
-                  await deleteFromCloudflare(url);
-                }
-              }
-
-              Alert.alert("Success", "Report deleted successfully");
-            } catch (error: any) {
-              Alert.alert("Error", error.message);
+          // ✅ FIX #6: Delete images from Cloudflare too
+          if (item.imageUrls && item.imageUrls.length > 0) {
+            for (const url of item.imageUrls) {
+              await deleteFromCloudflare(url);
             }
-          },
-        },
-      ],
+          }
+
+          showAlert("Success", "Report deleted successfully");
+        } catch (error: any) {
+          showAlert("Error", error?.message || "Failed to delete report.");
+        }
+      },
+      "Delete",
     );
   };
 

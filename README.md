@@ -1,46 +1,40 @@
-# Welcome to your Expo app 👋
+# Recover Me
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Community Lost & Found application for **Web (installable PWA)**, **Android**, and **iOS** with real-time item browsing, photo reporting (2–3 photos), real-time chat (text, images, video, voice notes), and admin moderation.
 
-## Get started
+## Run Locally (Works Immediately Without API Keys)
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+When Firebase keys are not configured yet, the Web app automatically runs in local preview mode with cross-tab synchronization and built-in Member / Admin demo accounts.
 
 ```bash
-npm run reset-project
+npm install
+npm run dev
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Open `http://localhost:3000` (or install it directly as a standalone app from Chrome / Android / iOS Safari).
 
-## Learn more
+## Production Web Build
 
-To learn more about developing your project with Expo, look at the following resources:
+```bash
+npm run build
+npm run preview
+```
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Connect Real Keys Later
+
+Copy `.env.example` to `.env` and fill in your Firebase (`VITE_FIREBASE_*` / `EXPO_PUBLIC_FIREBASE_*`) and optional upload signer (`VITE_UPLOAD_SIGNER_URL` / `EXPO_PUBLIC_UPLOAD_SIGNER_URL`) values.
+
+## Expo Native (Android / iOS)
+
+```bash
+npx expo start
+```
+
+- `npm run android` — Open Android emulator / connected device
+- `npm run ios` — Open iOS simulator
+- `npm test` — Run Jest test suite
+- `npm run lint` — Run ESLint checks
+
 
 ## Secure Cloudflare R2 uploads
 

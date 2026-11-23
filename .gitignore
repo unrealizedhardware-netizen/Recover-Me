@@ -1,7 +1,18 @@
+# Dependencies
+node_modules/
+backend/node_modules/
+
 # Environment
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+
+# Build & PWA artifacts
+dist/
+dev-dist/
+backend/dist/
+coverage/
+*.tsbuildinfo
 
 # Firebase
 google-services.json
@@ -13,4 +24,9 @@ GoogleService-Info.plist
 # API Keys
 **/constants/keys.ts
 **/config/secrets.ts
-node_modules
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+

@@ -14,10 +14,6 @@ backend/dist/
 coverage/
 *.tsbuildinfo
 
-# Prevent newer Bun v1.4 lockfiles from breaking Cloudflare Pages CI (uses package-lock.json)
-bun.lock
-bun.lockb
-
 # Firebase
 google-services.json
 GoogleService-Info.plist

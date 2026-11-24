@@ -1,0 +1,329 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered community member profile stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "firstName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "lastName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 250000
+        },
+        "emailVerified": {
+          "type": "boolean"
+        },
+        "verificationEmailsSent": {
+          "type": "number"
+        },
+        "lastVerificationSent": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "passwordResetEmailsSent": {
+          "type": "number"
+        },
+        "lastPasswordResetSent": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastLogin": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "email",
+        "firstName",
+        "lastName",
+        "displayName",
+        "emailVerified",
+        "createdAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted admin user role mapping.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "LostItem": {
+      "title": "LostItem",
+      "description": "Lost item report posted by a verified community member.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "userEmail": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "userName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "itemName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1200
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "dateLost": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "contactPhone": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "imageUrls": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "userEmail",
+        "itemName",
+        "description",
+        "location",
+        "dateLost",
+        "contactPhone",
+        "imageUrls",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FoundItem": {
+      "title": "FoundItem",
+      "description": "Found item report posted by a verified community member.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "userEmail": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "userName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "itemDescription": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "locationFound": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "dateFound": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "contactPhone": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "imageUrls": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "userEmail",
+        "itemDescription",
+        "locationFound",
+        "dateFound",
+        "contactPhone",
+        "imageUrls",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Direct 2-participant conversation regarding a lost or found item.",
+      "type": "object",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "itemTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "participants": {
+          "type": "array"
+        },
+        "participantNames": {
+          "type": "object"
+        },
+        "lastMessage": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "itemId",
+        "itemTitle",
+        "participants",
+        "participantNames",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message inside a chat thread.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 350000
+        },
+        "videoUrl": {
+          "type": "string",
+          "maxLength": 450000
+        },
+        "audioUrl": {
+          "type": "string",
+          "maxLength": 350000
+        },
+        "audioDuration": {
+          "type": "number"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["senderId", "senderName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User account metadata and profile info."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Trusted administrator lookup records."
+    },
+    "/lostItems/{itemId}": {
+      "schema": { "$ref": "#/entities/LostItem" },
+      "description": "Community lost item reports."
+    },
+    "/foundItems/{itemId}": {
+      "schema": { "$ref": "#/entities/FoundItem" },
+      "description": "Community found item reports."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Direct messaging threads between two users."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages belonging to a specific chat thread."
+    }
+  }
+}

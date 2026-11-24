@@ -23,11 +23,13 @@ import {
   getDoc,
   updateDoc,
   serverTimestamp,
+  type DocumentReference,
 } from "firebase/firestore";
 import * as Google from "expo-auth-session/providers/google";
 import * as WebBrowser from "expo-web-browser";
+import { Platform } from "react-native";
 import { auth, db, ADMIN_EMAIL, isFirebaseConfigured } from "../constants/firebase";
-import { deleteUserPhotos } from "../constants/cloudflare";
+import { deleteFromCloudflare, deleteUserPhotos } from "../constants/cloudflare";
 import { showAlert } from "../utils/dialog";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -53,6 +55,15 @@ export const useAuth = () => {
   return context;
 };
 
+async function commitDeletesInChunks(refs: DocumentReference[]): Promise<void> {
+  const chunkSize = 400;
+  for (let i = 0; i < refs.length; i += chunkSize) {
+    const batch = writeBatch(db);
+    refs.slice(i, i + chunkSize).forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -61,9 +72,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const unverifiedUserRef = useRef<User | null>(null);
 
   const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "";
-  const androidClientId = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || webClientId;
-  const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || webClientId;
-  const hasGoogleConfig = Boolean(webClientId || androidClientId || iosClientId);
+  const androidClientId = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || "";
+  const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || "";
+  const hasGoogleConfig =
+    Platform.OS === "android"
+      ? Boolean(androidClientId)
+      : Platform.OS === "ios"
+        ? Boolean(iosClientId)
+        : Boolean(webClientId);
 
   const [, response, promptAsync] = Google.useIdTokenAuthRequest({
     clientId: webClientId || "unconfigured-client-id",
@@ -115,19 +131,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       signInWithCredential(auth, credential)
         .then(async (result) => {
-          await setDoc(
-            doc(db, "users", result.user.uid),
-            {
-              email: result.user.email,
-              displayName: result.user.displayName,
-              photoURL: result.user.photoURL,
+          const userRef = doc(db, "users", result.user.uid);
+          const snap = await getDoc(userRef);
+          if (!snap.exists()) {
+            await setDoc(userRef, {
+              email: (result.user.email || "").toLowerCase(),
+              displayName: result.user.displayName || "User",
+              photoURL: result.user.photoURL || null,
               firstName: result.user.displayName?.split(" ")[0] || "User",
               lastName: result.user.displayName?.split(" ").slice(1).join(" ") || "",
               emailVerified: true,
+              verificationEmailsSent: 0,
+              lastVerificationSent: null,
+              passwordResetEmailsSent: 0,
+              lastPasswordResetSent: null,
               createdAt: serverTimestamp(),
-            },
-            { merge: true },
-          );
+              lastLogin: serverTimestamp(),
+            });
+          } else {
+            await updateDoc(userRef, {
+              emailVerified: true,
+              lastLogin: serverTimestamp(),
+            });
+          }
         })
         .catch((error) => {
           showAlert("Google Sign-In Error", error.message);
@@ -161,6 +187,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         passwordResetEmailsSent: 0,
         lastPasswordResetSent: null,
         createdAt: serverTimestamp(),
+        lastLogin: null,
       });
 
       await firebaseSignOut(auth);
@@ -200,14 +227,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error("EMAIL_NOT_VERIFIED");
       }
 
-      await setDoc(
-        doc(db, "users", userCredential.user.uid),
-        {
+      const userRef = doc(db, "users", userCredential.user.uid);
+      const snap = await getDoc(userRef);
+      if (!snap.exists()) {
+        const displayName = userCredential.user.displayName || inputEmail.split("@")[0] || "User";
+        const parts = displayName.trim().split(/\s+/);
+        await setDoc(userRef, {
+          email: inputEmail,
+          firstName: parts[0] || "User",
+          lastName: parts.slice(1).join(" "),
+          displayName,
+          photoURL: userCredential.user.photoURL || null,
+          emailVerified: true,
+          verificationEmailsSent: 0,
+          lastVerificationSent: null,
+          passwordResetEmailsSent: 0,
+          lastPasswordResetSent: null,
+          createdAt: serverTimestamp(),
+          lastLogin: serverTimestamp(),
+        });
+      } else {
+        await updateDoc(userRef, {
           emailVerified: true,
           lastLogin: serverTimestamp(),
-        },
-        { merge: true },
-      );
+        });
+      }
 
       setIsAdmin(false);
     } catch (error: any) {
@@ -229,8 +273,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signInWithGoogle = async () => {
     if (!hasGoogleConfig) {
       showAlert(
-        "Google Sign-In Not Configured",
-        "Set EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID (and Android/iOS client IDs) in your environment.",
+        "Use Email & Password",
+        "Google native OAuth client ID is not configured for this build. Please sign in with Email & Password on Android, or use Google Sign-In on the web app.",
       );
       return;
     }
@@ -278,17 +322,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           );
         }
 
-        if (hoursSinceLastEmail >= 24) {
-          await updateDoc(doc(db, "users", targetUser.uid), {
-            verificationEmailsSent: 1,
-            lastVerificationSent: new Date(),
-          });
-        } else {
-          await updateDoc(doc(db, "users", targetUser.uid), {
-            verificationEmailsSent: emailsSent + 1,
-            lastVerificationSent: new Date(),
-          });
-        }
+        await updateDoc(doc(db, "users", targetUser.uid), {
+          verificationEmailsSent: hoursSinceLastEmail >= 24 ? 1 : emailsSent + 1,
+          lastVerificationSent: new Date(),
+        });
       } else {
         await updateDoc(doc(db, "users", targetUser.uid), {
           verificationEmailsSent: 1,
@@ -310,51 +347,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const resetPassword = async (email: string) => {
     try {
-      const cleanEmail = email.toLowerCase().trim();
-      const usersRef = collection(db, "users");
-      const q = query(usersRef, where("email", "==", cleanEmail));
-      const snapshot = await getDocs(q);
-
-      if (snapshot.empty) {
-        throw new Error("No account found with this email. Please sign up first.");
-      }
-
-      const userDocRef = snapshot.docs[0].ref;
-      const userData = snapshot.docs[0].data();
-
-      const resetSent = userData?.passwordResetEmailsSent || 0;
-      const lastReset = userData?.lastPasswordResetSent?.toDate
-        ? userData.lastPasswordResetSent.toDate()
-        : userData?.lastPasswordResetSent instanceof Date
-          ? userData.lastPasswordResetSent
-          : null;
-
-      if (lastReset) {
-        const hoursSince =
-          (new Date().getTime() - lastReset.getTime()) / (1000 * 60 * 60);
-        if (hoursSince < 24 && resetSent >= 5) {
-          throw new Error(
-            "Maximum 5 password reset emails allowed per 24 hours. Please try again later.",
-          );
-        }
-        if (hoursSince >= 24) {
-          await updateDoc(userDocRef, {
-            passwordResetEmailsSent: 1,
-            lastPasswordResetSent: new Date(),
-          });
-        } else {
-          await updateDoc(userDocRef, {
-            passwordResetEmailsSent: resetSent + 1,
-            lastPasswordResetSent: new Date(),
-          });
-        }
-      } else {
-        await updateDoc(userDocRef, {
-          passwordResetEmailsSent: 1,
-          lastPasswordResetSent: new Date(),
-        });
-      }
-
       await sendPasswordResetEmail(auth, email.trim());
     } catch (error: any) {
       throw new Error(error.message);
@@ -365,30 +357,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user) return;
 
     try {
-      const lostQuery = query(
-        collection(db, "lostItems"),
-        where("userId", "==", user.uid),
-      );
-      const foundQuery = query(
-        collection(db, "foundItems"),
-        where("userId", "==", user.uid),
-      );
+      const uid = user.uid;
+      const lastSignInMs = user.metadata.lastSignInTime
+        ? new Date(user.metadata.lastSignInTime).getTime()
+        : 0;
+      if (Date.now() - lastSignInMs > 4 * 60 * 1000) {
+        throw new Error(
+          "For security, please log out and log back in before deleting your account.",
+        );
+      }
 
-      const [lostSnapshot, foundSnapshot] = await Promise.all([
-        getDocs(lostQuery),
-        getDocs(foundQuery),
+      const [lostSnapshot, foundSnapshot, chatsSnapshot] = await Promise.all([
+        getDocs(query(collection(db, "lostItems"), where("userId", "==", uid))),
+        getDocs(query(collection(db, "foundItems"), where("userId", "==", uid))),
+        getDocs(query(collection(db, "chats"), where("participants", "array-contains", uid))),
       ]);
 
-      const uid = user.uid;
+      const messageRefs: DocumentReference[] = [];
+      for (const chatDoc of chatsSnapshot.docs) {
+        const msgsSnap = await getDocs(collection(db, "chats", chatDoc.id, "messages"));
+        msgsSnap.docs.forEach((m) => messageRefs.push(m.ref));
+      }
+      await commitDeletesInChunks(messageRefs);
+
+      const mediaToDelete: string[] = [];
+      const topRefs: DocumentReference[] = [];
+      lostSnapshot.docs.forEach((d) => {
+        const urls = d.data().imageUrls;
+        if (Array.isArray(urls)) mediaToDelete.push(...urls);
+        topRefs.push(d.ref);
+      });
+      foundSnapshot.docs.forEach((d) => {
+        const urls = d.data().imageUrls;
+        if (Array.isArray(urls)) mediaToDelete.push(...urls);
+        topRefs.push(d.ref);
+      });
+      chatsSnapshot.docs.forEach((d) => topRefs.push(d.ref));
+      topRefs.push(doc(db, "users", uid));
+
+      await commitDeletesInChunks(topRefs);
+      await Promise.all([
+        deleteUserPhotos(uid),
+        ...mediaToDelete.map((url) => deleteFromCloudflare(url)),
+      ]);
+
       await deleteUser(user);
-
-      const batch = writeBatch(db);
-      lostSnapshot.docs.forEach((d) => batch.delete(d.ref));
-      foundSnapshot.docs.forEach((d) => batch.delete(d.ref));
-      batch.delete(doc(db, "users", uid));
-      await batch.commit();
-
-      await deleteUserPhotos(uid);
 
       showAlert(
         "Account Deleted",

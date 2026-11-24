@@ -1,14 +1,34 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }
 
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
     function isAdmin() {
       return isSignedIn() && (
-        request.auth.token.admin == true ||
-        request.auth.token.email == 'admin@recoverme.com'
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'unrealizedhardware@gmail.com' && request.auth.token.email_verified == true)
       );
     }
 
@@ -16,44 +36,278 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isValidOptionalPhoto(photo) {
+      return photo == null || (photo is string && photo.size() <= 300000);
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['email', 'firstName', 'lastName', 'displayName', 'emailVerified', 'createdAt'])
+        && data.keys().hasOnly([
+          'email',
+          'firstName',
+          'lastName',
+          'displayName',
+          'photoURL',
+          'emailVerified',
+          'verificationEmailsSent',
+          'lastVerificationSent',
+          'passwordResetEmailsSent',
+          'lastPasswordResetSent',
+          'createdAt',
+          'lastLogin'
+        ])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 80
+        && data.lastName is string && data.lastName.size() <= 80
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 160
+        && data.emailVerified is bool
+        && (!('photoURL' in data) || isValidOptionalPhoto(data.photoURL))
+        && (!('verificationEmailsSent' in data) || (data.verificationEmailsSent is int && data.verificationEmailsSent >= 0 && data.verificationEmailsSent <= 1000))
+        && (!('passwordResetEmailsSent' in data) || (data.passwordResetEmailsSent is int && data.passwordResetEmailsSent >= 0 && data.passwordResetEmailsSent <= 1000))
+        && (!('lastVerificationSent' in data) || data.lastVerificationSent == null || data.lastVerificationSent is timestamp)
+        && (!('lastPasswordResetSent' in data) || data.lastPasswordResetSent == null || data.lastPasswordResetSent is timestamp)
+        && (!('lastLogin' in data) || data.lastLogin == null || data.lastLogin is timestamp);
+    }
+
+    function isValidImageArray(imgs) {
+      return imgs is list
+        && imgs.size() >= 1
+        && imgs.size() <= 3
+        && imgs[0] is string && imgs[0].size() <= 300000
+        && (imgs.size() < 2 || (imgs[1] is string && imgs[1].size() <= 300000))
+        && (imgs.size() < 3 || (imgs[2] is string && imgs[2].size() <= 300000));
+    }
+
+    function isValidLostItem(data) {
+      return data.keys().hasAll([
+          'userId',
+          'userEmail',
+          'itemName',
+          'description',
+          'location',
+          'dateLost',
+          'contactPhone',
+          'imageUrls',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'userEmail',
+          'userName',
+          'itemName',
+          'description',
+          'location',
+          'dateLost',
+          'contactPhone',
+          'imageUrls',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string && isValidId(data.userId)
+        && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 254
+        && (!('userName' in data) || (data.userName is string && data.userName.size() <= 160))
+        && data.itemName is string && data.itemName.size() >= 2 && data.itemName.size() <= 120
+        && data.description is string && data.description.size() >= 2 && data.description.size() <= 1200
+        && data.location is string && data.location.size() >= 2 && data.location.size() <= 200
+        && data.dateLost is string && data.dateLost.size() >= 1 && data.dateLost.size() <= 20
+        && data.contactPhone is string && data.contactPhone.size() >= 5 && data.contactPhone.size() <= 24
+        && isValidImageArray(data.imageUrls)
+        && data.status in ['active', 'resolved'];
+    }
+
+    function isValidFoundItem(data) {
+      return data.keys().hasAll([
+          'userId',
+          'userEmail',
+          'itemDescription',
+          'locationFound',
+          'dateFound',
+          'contactPhone',
+          'imageUrls',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'userEmail',
+          'userName',
+          'itemDescription',
+          'description',
+          'locationFound',
+          'dateFound',
+          'contactPhone',
+          'imageUrls',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string && isValidId(data.userId)
+        && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 254
+        && (!('userName' in data) || (data.userName is string && data.userName.size() <= 160))
+        && data.itemDescription is string && data.itemDescription.size() >= 2 && data.itemDescription.size() <= 200
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1200))
+        && data.locationFound is string && data.locationFound.size() >= 2 && data.locationFound.size() <= 200
+        && data.dateFound is string && data.dateFound.size() >= 1 && data.dateFound.size() <= 20
+        && data.contactPhone is string && data.contactPhone.size() >= 5 && data.contactPhone.size() <= 24
+        && isValidImageArray(data.imageUrls)
+        && data.status in ['active', 'resolved'];
+    }
+
+    function isValidChatThread(data) {
+      return data.keys().hasAll(['itemId', 'itemTitle', 'participants', 'participantNames', 'updatedAt'])
+        && data.keys().hasOnly(['itemId', 'itemTitle', 'participants', 'participantNames', 'lastMessage', 'updatedAt'])
+        && data.itemId is string && isValidId(data.itemId)
+        && data.itemTitle is string && data.itemTitle.size() >= 1 && data.itemTitle.size() <= 200
+        && data.participants is list && data.participants.size() == 2
+        && isValidId(data.participants[0]) && isValidId(data.participants[1])
+        && data.participants[0] != data.participants[1]
+        && data.participantNames is map
+        && data.participantNames.keys().size() == 2
+        && data.participantNames[data.participants[0]] is string
+        && data.participantNames[data.participants[0]].size() <= 160
+        && data.participantNames[data.participants[1]] is string
+        && data.participantNames[data.participants[1]].size() <= 160
+        && (!('lastMessage' in data) || (data.lastMessage is string && data.lastMessage.size() <= 300))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['senderId', 'senderName', 'createdAt'])
+        && data.keys().hasOnly(['text', 'imageUrl', 'videoUrl', 'audioUrl', 'audioDuration', 'senderId', 'senderName', 'createdAt'])
+        && data.senderId is string && isValidId(data.senderId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 160
+        && ('text' in data || 'imageUrl' in data || 'videoUrl' in data || 'audioUrl' in data)
+        && (!('text' in data) || (data.text is string && data.text.size() <= 1000))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 350000))
+        && (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 450000))
+        && (!('audioUrl' in data) || (data.audioUrl is string && data.audioUrl.size() <= 350000))
+        && (!('audioDuration' in data) || (data.audioDuration is number && data.audioDuration >= 0))
+        && data.createdAt == request.time;
+    }
+
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list, write: if false;
+    }
+
     match /users/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId) || isAdmin();
-      allow delete: if isOwner(userId) || isAdmin();
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(userId)
+        && (isOwner(userId) || isAdmin())
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().email == existing().email
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'firstName',
+            'lastName',
+            'displayName',
+            'photoURL',
+            'emailVerified',
+            'verificationEmailsSent',
+            'lastVerificationSent',
+            'passwordResetEmailsSent',
+            'lastPasswordResetSent',
+            'lastLogin'
+          ])
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
     }
 
     match /lostItems/{itemId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.status == 'active';
-      allow update: if isOwner(resource.data.userId) || isAdmin();
-      allow delete: if isOwner(resource.data.userId) || isAdmin();
+      allow get: if isValidId(itemId) && isSignedIn() && (existing().status == 'active' || isOwner(existing().userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.status == 'active' || resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(itemId)
+        && (isVerifiedUser() || isAdmin())
+        && isValidLostItem(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId)
+        && isValidLostItem(incoming())
+        && incoming().userId == existing().userId
+        && incoming().userEmail == existing().userEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(existing().userId) && existing().status == 'active' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isValidId(itemId) && (isOwner(existing().userId) || isAdmin());
     }
 
     match /foundItems/{itemId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.status == 'active';
-      allow update: if isOwner(resource.data.userId) || isAdmin();
-      allow delete: if isOwner(resource.data.userId) || isAdmin();
+      allow get: if isValidId(itemId) && isSignedIn() && (existing().status == 'active' || isOwner(existing().userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.status == 'active' || resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(itemId)
+        && (isVerifiedUser() || isAdmin())
+        && isValidFoundItem(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId)
+        && isValidFoundItem(incoming())
+        && incoming().userId == existing().userId
+        && incoming().userEmail == existing().userEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(existing().userId) && existing().status == 'active' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isValidId(itemId) && (isOwner(existing().userId) || isAdmin());
     }
 
     match /chats/{chatId} {
-      allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
-      allow create: if isSignedIn()
-        && request.resource.data.participants is list
-        && request.auth.uid in request.resource.data.participants;
-      allow update, delete: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow get: if isValidId(chatId) && isSignedIn() && request.auth.uid in existing().participants;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow create: if isValidId(chatId)
+        && (isVerifiedUser() || isAdmin())
+        && isValidChatThread(incoming())
+        && request.auth.uid in incoming().participants
+        && (
+          exists(/databases/$(database)/documents/lostItems/$(incoming().itemId)) ||
+          exists(/databases/$(database)/documents/foundItems/$(incoming().itemId))
+        );
+      allow update: if isValidId(chatId)
+        && (isVerifiedUser() || isAdmin())
+        && request.auth.uid in existing().participants
+        && isValidChatThread(incoming())
+        && incoming().itemId == existing().itemId
+        && incoming().participants == existing().participants
+        && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt', 'participantNames', 'itemTitle']);
+      allow delete: if isValidId(chatId) && isSignedIn() && (request.auth.uid in existing().participants || isAdmin());
 
       match /messages/{messageId} {
-        allow read: if isSignedIn() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
-        allow create: if isSignedIn()
-          && request.resource.data.senderId == request.auth.uid
+        allow get: if isValidId(chatId) && isValidId(messageId) && isSignedIn()
           && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
-        allow update, delete: if false;
+        allow list: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        allow create: if isValidId(chatId) && isValidId(messageId)
+          && (isVerifiedUser() || isAdmin())
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && isValidChatMessage(incoming())
+          && incoming().senderId == request.auth.uid;
+        allow update: if false;
+        allow delete: if isValidId(chatId) && isValidId(messageId) && isSignedIn()
+          && (isAdmin() || request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants);
       }
     }
   }

@@ -193,13 +193,14 @@ export default function ChatScreen() {
       return;
     }
 
+    const sortedParticipants = [user.uid, ownerId].sort();
     const chatRef = doc(db, "chats", chatId);
     setDoc(
       chatRef,
       {
         itemId,
         itemTitle,
-        participants: [user.uid, ownerId],
+        participants: sortedParticipants,
         participantNames: {
           [user.uid]: user.displayName || user.email || "User",
           [ownerId]: ownerName,

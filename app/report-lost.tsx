@@ -135,6 +135,7 @@ export default function ReportLostScreen() {
       await addDoc(collection(db, "lostItems"), {
         userId: user.uid,
         userEmail: user.email,
+        userName: user.displayName || user.email || "Community Member",
         itemName: itemName.trim(),
         description: description.trim(),
         location: location.trim(),

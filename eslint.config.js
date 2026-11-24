@@ -1,29 +1,23 @@
-import js from "@eslint/js";
-import globals from "globals";
-import reactHooks from "eslint-plugin-react-hooks";
-import reactRefresh from "eslint-plugin-react-refresh";
-import tseslint from "typescript-eslint";
+import firebaseRulesPlugin from "@firebase/eslint-plugin-security-rules";
+import expoConfig from "eslint-config-expo/flat.js";
 
-export default tseslint.config(
-  { ignores: ["dist", "backend", "node_modules", "__tests__", "jest.config.js"] },
+export default [
   {
-    extends: [js.configs.recommended, ...tseslint.configs.recommended],
-    files: ["**/*.{ts,tsx}"],
-    languageOptions: {
-      ecmaVersion: 2022,
-      globals: globals.browser,
-    },
-    plugins: {
-      "react-hooks": reactHooks,
-      "react-refresh": reactRefresh,
-    },
+    ignores: [
+      "dist",
+      "dev-dist",
+      "backend",
+      "node_modules",
+      "__tests__",
+      "jest.config.js",
+    ],
+  },
+  ...expoConfig,
+  {
+    files: ["src/**/*.{ts,tsx}"],
     rules: {
-      ...reactHooks.configs.recommended.rules,
-      "react-refresh/only-export-components": [
-        "warn",
-        { allowConstantExport: true },
-      ],
-      "@typescript-eslint/no-explicit-any": "off",
+      "import/no-unresolved": ["error", { ignore: ["^virtual:"] }],
     },
   },
-);
+  firebaseRulesPlugin.configs["flat/recommended"],
+];

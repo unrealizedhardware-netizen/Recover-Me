@@ -23,6 +23,7 @@ interface ItemData {
   id: string;
   userId: string;
   userEmail: string;
+  userName?: string;
   contactPhone: string;
   imageUrls: string[];
   status: string;
@@ -69,11 +70,15 @@ export default function ItemDetailsScreen() {
         } as ItemData;
         setItem(itemData);
 
-        if (itemData.userId) {
-          const userDocRef = doc(db, "users", itemData.userId);
-          const userDocSnap = await getDoc(userDocRef);
-          if (userDocSnap.exists()) {
-            setUserData(userDocSnap.data());
+        if (itemData.userId && user?.uid === itemData.userId) {
+          try {
+            const userDocRef = doc(db, "users", itemData.userId);
+            const userDocSnap = await getDoc(userDocRef);
+            if (userDocSnap.exists()) {
+              setUserData(userDocSnap.data());
+            }
+          } catch {
+            // Non-owner reads of /users/{uid} are intentionally restricted by Firestore rules
           }
         }
       } else {
@@ -85,7 +90,7 @@ export default function ItemDetailsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [itemId, router, type]);
+  }, [itemId, router, type, user?.uid]);
 
   useEffect(() => {
     loadItem();
@@ -155,8 +160,9 @@ export default function ItemDetailsScreen() {
   const posterFullName =
     userData?.displayName ||
     [userData?.firstName, userData?.lastName].filter(Boolean).join(" ").trim() ||
+    item.userName ||
     item.userEmail ||
-    "Anonymous";
+    "Community Member";
 
   return (
     <SafeAreaScreen>

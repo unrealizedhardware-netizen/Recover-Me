@@ -134,6 +134,7 @@ export default function ReportFoundScreen() {
       await addDoc(collection(db, "foundItems"), {
         userId: user.uid,
         userEmail: user.email,
+        userName: user.displayName || user.email || "Community Member",
         itemDescription: itemDescription.trim(),
         locationFound: locationFound.trim(),
         dateFound:

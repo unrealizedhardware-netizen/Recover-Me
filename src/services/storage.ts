@@ -19,27 +19,33 @@ async function compressImageToDataUrl(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => resolve(String(reader.result));
       img.onload = () => {
-        const maxDim = 900;
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          if (width > height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
+        const renderAt = (maxDim: number, quality: number): string => {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
           }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            return String(reader.result);
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          return canvas.toDataURL("image/jpeg", quality);
+        };
+
+        let resultUrl = renderAt(720, 0.65);
+        if (resultUrl.length > 260000) {
+          resultUrl = renderAt(520, 0.45);
         }
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(String(reader.result));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL("image/jpeg", 0.78));
+        resolve(resultUrl);
       };
       img.src = String(reader.result);
     };
@@ -47,13 +53,20 @@ async function compressImageToDataUrl(file: File): Promise<string> {
   });
 }
 
-function readBlobAsDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
+async function readBlobAsDataUrl(blob: Blob, maxChars: number): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Failed to read media file."));
     reader.onload = () => resolve(String(reader.result));
     reader.readAsDataURL(blob);
   });
+
+  if (dataUrl.length > maxChars) {
+    throw new Error(
+      "This media clip exceeds the inline storage limit. Please record a shorter clip or configure an external upload signer.",
+    );
+  }
+  return dataUrl;
 }
 
 export async function uploadMediaFile(
@@ -98,7 +111,8 @@ export async function uploadMediaFile(
   if (file instanceof File && file.type.startsWith("image/")) {
     return compressImageToDataUrl(file);
   }
-  return readBlobAsDataUrl(file);
+  const maxChars = folder === "chat_videos" ? 430000 : 330000;
+  return readBlobAsDataUrl(file, maxChars);
 }
 
 export async function deleteRemoteMedia(url: string): Promise<void> {

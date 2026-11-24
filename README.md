@@ -22,11 +22,11 @@ npm run preview
 
 ## Cloudflare Pages
 
-Use the repository root with Node.js `22.12.0` or newer:
+Use the repository root with Node.js `22.12.0` or newer (`.nvmrc` and `.node-version` are included):
 
 - **Build command:** `npm run build`
 - **Build output directory:** `dist`
-- **Environment variables:** configure the `VITE_FIREBASE_*` and `VITE_UPLOAD_SIGNER_URL` values from `.env.example` in the Pages project settings.
+- **Environment variables:** optional (uses `firebase-applet-config.json` automatically; `VITE_UPLOAD_SIGNER_URL` is optional).
 
 ## Connect Real Keys Later
 

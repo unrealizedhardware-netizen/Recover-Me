@@ -1,10 +1,15 @@
 import {
+  EmailAuthProvider,
+  GoogleAuthProvider,
   createUserWithEmailAndPassword,
   deleteUser,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut as firebaseSignOut,
   updateProfile,
   type User,
@@ -12,7 +17,6 @@ import {
 import {
   addDoc,
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -21,12 +25,14 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
+  deleteDoc,
   where,
   writeBatch,
+  type DocumentReference,
   type Unsubscribe,
 } from "firebase/firestore";
 import { buildChatId, getChatPreview } from "../../utils/chat";
-import { mapFirestorePermissionError } from "../../utils/firestore-errors";
 import type {
   AdminUserRecord,
   AppUser,
@@ -38,6 +44,76 @@ import type {
 import { ADMIN_EMAIL, auth, db, isFirebaseConfigured } from "./firebase";
 import { localStore, subscribeLocalDb } from "./localStore";
 import { deleteRemoteMedia, uploadMediaFile } from "./storage";
+
+export enum OperationType {
+  CREATE = "create",
+  UPDATE = "update",
+  DELETE = "delete",
+  LIST = "list",
+  GET = "get",
+  WRITE = "write",
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null,
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth?.currentUser?.uid ?? null,
+      email: auth?.currentUser?.email ?? null,
+      emailVerified: auth?.currentUser?.emailVerified ?? null,
+      isAnonymous: auth?.currentUser?.isAnonymous ?? null,
+      tenantId: auth?.currentUser?.tenantId ?? null,
+      providerInfo:
+        auth?.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error("Firestore Error:", JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+function toFriendlyListenerError(error: unknown, path: string): string {
+  try {
+    handleFirestoreError(error, OperationType.GET, path);
+  } catch {
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: string }).code || "")
+        : "";
+    if (code === "permission-denied") {
+      return "You do not have permission to view this data.";
+    }
+    if (code === "unavailable") {
+      return "Service temporarily unavailable. Please try again.";
+    }
+    return "Could not sync live updates. Please refresh.";
+  }
+}
 
 function toMillis(val: unknown): number {
   if (!val) return Date.now();
@@ -55,7 +131,8 @@ function toMillis(val: unknown): number {
 
 function mapFirebaseUser(u: User, extra?: Partial<AppUser>): AppUser {
   const email = (u.email || "").toLowerCase();
-  const displayName = u.displayName || extra?.displayName || email.split("@")[0] || "User";
+  const displayName =
+    u.displayName || extra?.displayName || email.split("@")[0] || "User";
   const parts = displayName.trim().split(/\s+/);
   return {
     uid: u.uid,
@@ -67,6 +144,23 @@ function mapFirebaseUser(u: User, extra?: Partial<AppUser>): AppUser {
     emailVerified: u.emailVerified,
     isAdmin: email === ADMIN_EMAIL,
   };
+}
+
+async function commitDeletesInChunks(
+  refs: DocumentReference[],
+  path: string,
+): Promise<void> {
+  if (!db || refs.length === 0) return;
+  const chunkSize = 400;
+  for (let i = 0; i < refs.length; i += chunkSize) {
+    const batch = writeBatch(db);
+    refs.slice(i, i + chunkSize).forEach((ref) => batch.delete(ref));
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, path);
+    }
+  }
 }
 
 let pendingUnverifiedUser: User | null = null;
@@ -99,12 +193,94 @@ export const dataService = {
 
       try {
         const snap = await getDoc(doc(firestore, "users", fbUser.uid));
-        const profile = snap.exists() ? (snap.data() as Partial<AppUser>) : undefined;
+        const profile = snap.exists()
+          ? (snap.data() as Partial<AppUser>)
+          : undefined;
         callback(mapFirebaseUser(fbUser, profile));
-      } catch {
+      } catch (err) {
+        console.warn("Profile sync fallback:", err);
         callback(mapFirebaseUser(fbUser));
       }
     });
+  },
+
+  async signInWithGoogle(): Promise<AppUser> {
+    if (!isFirebaseConfigured || !auth || !db) {
+      return localStore.quickDemoSignIn(false);
+    }
+
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+
+    try {
+      const cred = await signInWithPopup(auth, provider);
+      const userRef = doc(db, "users", cred.user.uid);
+      const displayName =
+        cred.user.displayName || cred.user.email?.split("@")[0] || "User";
+      const parts = displayName.trim().split(/\s+/);
+      const firstName = parts[0] || "User";
+      const lastName = parts.slice(1).join(" ");
+
+      let existingSnap;
+      try {
+        existingSnap = await getDoc(userRef);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.GET, `users/${cred.user.uid}`);
+      }
+
+      if (!existingSnap.exists()) {
+        try {
+          await setDoc(userRef, {
+            email: (cred.user.email || "").toLowerCase(),
+            firstName,
+            lastName,
+            displayName,
+            photoURL: cred.user.photoURL || null,
+            emailVerified: true,
+            verificationEmailsSent: 0,
+            lastVerificationSent: null,
+            passwordResetEmailsSent: 0,
+            lastPasswordResetSent: null,
+            createdAt: serverTimestamp(),
+            lastLogin: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(
+            err,
+            OperationType.CREATE,
+            `users/${cred.user.uid}`,
+          );
+        }
+      } else {
+        try {
+          await updateDoc(userRef, {
+            emailVerified: true,
+            lastLogin: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(
+            err,
+            OperationType.UPDATE,
+            `users/${cred.user.uid}`,
+          );
+        }
+      }
+
+      const freshSnap = await getDoc(userRef);
+      return mapFirebaseUser(
+        cred.user,
+        freshSnap.exists() ? (freshSnap.data() as Partial<AppUser>) : undefined,
+      );
+    } catch (error: unknown) {
+      const err = error as { code?: string; message?: string };
+      if (err.code === "auth/popup-closed-by-user") {
+        throw new Error("Google sign-in was cancelled.");
+      }
+      if (err.code === "auth/popup-blocked") {
+        throw new Error("Pop-up blocked by your browser. Please allow pop-ups and try again.");
+      }
+      throw new Error(err.message || "Unable to sign in with Google.");
+    }
   },
 
   async signIn(email: string, password: string): Promise<AppUser> {
@@ -123,16 +299,56 @@ export const dataService = {
         throw new Error("EMAIL_NOT_VERIFIED");
       }
 
-      await setDoc(
-        doc(db, "users", cred.user.uid),
-        {
-          emailVerified: cred.user.emailVerified || isAdmin,
-          lastLogin: serverTimestamp(),
-        },
-        { merge: true },
-      );
+      const userRef = doc(db, "users", cred.user.uid);
+      let existingSnap;
+      try {
+        existingSnap = await getDoc(userRef);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.GET, `users/${cred.user.uid}`);
+      }
 
-      const snap = await getDoc(doc(db, "users", cred.user.uid));
+      if (!existingSnap.exists()) {
+        const displayName =
+          cred.user.displayName || userEmail.split("@")[0] || "User";
+        const parts = displayName.trim().split(/\s+/);
+        try {
+          await setDoc(userRef, {
+            email: userEmail,
+            firstName: parts[0] || "User",
+            lastName: parts.slice(1).join(" "),
+            displayName,
+            photoURL: cred.user.photoURL || null,
+            emailVerified: cred.user.emailVerified || isAdmin,
+            verificationEmailsSent: 0,
+            lastVerificationSent: null,
+            passwordResetEmailsSent: 0,
+            lastPasswordResetSent: null,
+            createdAt: serverTimestamp(),
+            lastLogin: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(
+            err,
+            OperationType.CREATE,
+            `users/${cred.user.uid}`,
+          );
+        }
+      } else {
+        try {
+          await updateDoc(userRef, {
+            emailVerified: cred.user.emailVerified || isAdmin,
+            lastLogin: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(
+            err,
+            OperationType.UPDATE,
+            `users/${cred.user.uid}`,
+          );
+        }
+      }
+
+      const snap = await getDoc(userRef);
       return mapFirebaseUser(
         cred.user,
         snap.exists() ? (snap.data() as Partial<AppUser>) : undefined,
@@ -170,24 +386,30 @@ export const dataService = {
     }
 
     try {
-      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      const cleanEmail = email.trim().toLowerCase();
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
       const displayName = `${firstName.trim()} ${lastName.trim()}`.trim();
       await updateProfile(cred.user, { displayName });
       await sendEmailVerification(cred.user);
 
-      await setDoc(doc(db, "users", cred.user.uid), {
-        email: email.trim().toLowerCase(),
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        displayName,
-        photoURL: null,
-        emailVerified: false,
-        verificationEmailsSent: 1,
-        lastVerificationSent: new Date(),
-        passwordResetEmailsSent: 0,
-        lastPasswordResetSent: null,
-        createdAt: serverTimestamp(),
-      });
+      try {
+        await setDoc(doc(db, "users", cred.user.uid), {
+          email: cleanEmail,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          displayName,
+          photoURL: null,
+          emailVerified: false,
+          verificationEmailsSent: 1,
+          lastVerificationSent: new Date(),
+          passwordResetEmailsSent: 0,
+          lastPasswordResetSent: null,
+          createdAt: serverTimestamp(),
+          lastLogin: null,
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `users/${cred.user.uid}`);
+      }
 
       await firebaseSignOut(auth);
       return {
@@ -219,7 +441,9 @@ export const dataService = {
     }
     const target = auth.currentUser ?? pendingUnverifiedUser;
     if (!target) {
-      throw new Error("Please try logging in first so we can resend the verification email.");
+      throw new Error(
+        "Please try logging in first so we can resend the verification email.",
+      );
     }
     await sendEmailVerification(target);
     return `Verification email sent to ${target.email}.`;
@@ -251,7 +475,12 @@ export const dataService = {
       return newUrl;
     }
 
-    await setDoc(doc(db, "users", user.uid), { photoURL: newUrl }, { merge: true });
+    try {
+      await updateDoc(doc(db, "users", user.uid), { photoURL: newUrl });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
+    }
+
     if (auth.currentUser) {
       await updateProfile(auth.currentUser, { photoURL: newUrl });
     }
@@ -261,7 +490,7 @@ export const dataService = {
     return newUrl;
   },
 
-  async deleteAccount(user: AppUser): Promise<void> {
+  async deleteAccount(user: AppUser, passwordForReauth?: string): Promise<void> {
     if (!isFirebaseConfigured || !auth || !db) {
       localStore.deleteAccount(user.uid);
       return;
@@ -272,18 +501,94 @@ export const dataService = {
       throw new Error("You must be signed in to delete your account.");
     }
 
-    const [lostSnap, foundSnap] = await Promise.all([
-      getDocs(query(collection(db, "lostItems"), where("userId", "==", user.uid))),
-      getDocs(query(collection(db, "foundItems"), where("userId", "==", user.uid))),
-    ]);
+    const providerId = fbUser.providerData[0]?.providerId || "password";
 
-    const batch = writeBatch(db);
-    lostSnap.docs.forEach((d) => batch.delete(d.ref));
-    foundSnap.docs.forEach((d) => batch.delete(d.ref));
-    batch.delete(doc(db, "users", user.uid));
+    if (passwordForReauth && fbUser.email) {
+      const cred = EmailAuthProvider.credential(fbUser.email, passwordForReauth);
+      await reauthenticateWithCredential(fbUser, cred);
+    } else {
+      const lastSignInMs = fbUser.metadata.lastSignInTime
+        ? new Date(fbUser.metadata.lastSignInTime).getTime()
+        : 0;
+      const isStaleSession = Date.now() - lastSignInMs > 4 * 60 * 1000;
 
-    await deleteUser(fbUser);
-    await batch.commit();
+      if (isStaleSession) {
+        if (providerId === "google.com") {
+          await reauthenticateWithPopup(fbUser, new GoogleAuthProvider());
+        } else {
+          throw new Error("REAUTH_REQUIRED");
+        }
+      }
+    }
+
+    let lostSnap;
+    let foundSnap;
+    let chatsSnap;
+    try {
+      [lostSnap, foundSnap, chatsSnap] = await Promise.all([
+        getDocs(query(collection(db, "lostItems"), where("userId", "==", user.uid))),
+        getDocs(query(collection(db, "foundItems"), where("userId", "==", user.uid))),
+        getDocs(
+          query(
+            collection(db, "chats"),
+            where("participants", "array-contains", user.uid),
+          ),
+        ),
+      ]);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, `users/${user.uid}`);
+    }
+
+    const mediaToDelete: string[] = [];
+    if (user.photoURL) mediaToDelete.push(user.photoURL);
+
+    const messageRefs: DocumentReference[] = [];
+    for (const chatDoc of chatsSnap.docs) {
+      try {
+        const msgsSnap = await getDocs(
+          collection(db, "chats", chatDoc.id, "messages"),
+        );
+        msgsSnap.docs.forEach((m) => messageRefs.push(m.ref));
+      } catch (err) {
+        handleFirestoreError(
+          err,
+          OperationType.LIST,
+          `chats/${chatDoc.id}/messages`,
+        );
+      }
+    }
+
+    await commitDeletesInChunks(messageRefs, "chats/messages");
+
+    const topLevelRefs: DocumentReference[] = [];
+    lostSnap.docs.forEach((d) => {
+      const urls = d.data().imageUrls;
+      if (Array.isArray(urls)) mediaToDelete.push(...urls);
+      topLevelRefs.push(d.ref);
+    });
+    foundSnap.docs.forEach((d) => {
+      const urls = d.data().imageUrls;
+      if (Array.isArray(urls)) mediaToDelete.push(...urls);
+      topLevelRefs.push(d.ref);
+    });
+    chatsSnap.docs.forEach((d) => topLevelRefs.push(d.ref));
+    topLevelRefs.push(doc(db, "users", user.uid));
+
+    await commitDeletesInChunks(topLevelRefs, `users/${user.uid}`);
+
+    await Promise.all(mediaToDelete.map((url) => deleteRemoteMedia(url)));
+
+    try {
+      await deleteUser(fbUser);
+    } catch (error: unknown) {
+      const err = error as { code?: string; message?: string };
+      if (err.code === "auth/requires-recent-login") {
+        throw new Error(
+          "Your account data was removed, but Firebase requires a fresh sign-in to remove your login credentials. Please sign in once more and retry.",
+        );
+      }
+      throw new Error(err.message || "Could not finish deleting auth account.");
+    }
   },
 
   subscribeActiveItems(
@@ -335,7 +640,7 @@ export const dataService = {
         });
         emit();
       },
-      (err) => onError?.(mapFirestorePermissionError(err)),
+      (err) => onError?.(toFriendlyListenerError(err, "lostItems")),
     );
 
     const unsubFound: Unsubscribe = onSnapshot(
@@ -365,7 +670,7 @@ export const dataService = {
         });
         emit();
       },
-      (err) => onError?.(mapFirestorePermissionError(err)),
+      (err) => onError?.(toFriendlyListenerError(err, "foundItems")),
     );
 
     return () => {
@@ -375,13 +680,19 @@ export const dataService = {
   },
 
   async getPosterInfo(userId: string): Promise<{ name: string; email?: string }> {
-    if (!isFirebaseConfigured || !db) {
+    if (!isFirebaseConfigured || !db || !auth?.currentUser) {
       const u = localStore.getUserById(userId);
       return {
         name: u?.displayName || "Community Member",
         email: u?.email,
       };
     }
+
+    const currentEmail = (auth.currentUser.email || "").toLowerCase();
+    if (auth.currentUser.uid !== userId && currentEmail !== ADMIN_EMAIL) {
+      return { name: "Community Member" };
+    }
+
     try {
       const snap = await getDoc(doc(db, "users", userId));
       if (!snap.exists()) return { name: "Community Member" };
@@ -433,32 +744,43 @@ export const dataService = {
     }
 
     if (params.type === "lost") {
-      await addDoc(collection(db, "lostItems"), {
-        userId: params.user.uid,
-        userEmail: params.user.email,
-        itemName: params.title.trim(),
-        description: params.description.trim(),
-        location: params.location.trim(),
-        dateLost: resolvedDate,
-        contactPhone: params.contactPhone.trim(),
-        imageUrls,
-        status: "active",
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await addDoc(collection(db, "lostItems"), {
+          userId: params.user.uid,
+          userEmail: params.user.email,
+          userName: params.user.displayName,
+          itemName: params.title.trim(),
+          description: params.description.trim(),
+          location: params.location.trim(),
+          dateLost: resolvedDate,
+          contactPhone: params.contactPhone.trim(),
+          imageUrls,
+          status: "active",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, "lostItems");
+      }
     } else {
-      await addDoc(collection(db, "foundItems"), {
-        userId: params.user.uid,
-        userEmail: params.user.email,
-        itemDescription: params.title.trim(),
-        locationFound: params.location.trim(),
-        dateFound: resolvedDate,
-        contactPhone: params.contactPhone.trim(),
-        imageUrls,
-        status: "active",
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await addDoc(collection(db, "foundItems"), {
+          userId: params.user.uid,
+          userEmail: params.user.email,
+          userName: params.user.displayName,
+          itemDescription: params.title.trim(),
+          description: params.description.trim(),
+          locationFound: params.location.trim(),
+          dateFound: resolvedDate,
+          contactPhone: params.contactPhone.trim(),
+          imageUrls,
+          status: "active",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, "foundItems");
+      }
     }
   },
 
@@ -468,7 +790,15 @@ export const dataService = {
       return;
     }
     const collectionName = item.type === "lost" ? "lostItems" : "foundItems";
-    await deleteDoc(doc(db, collectionName, item.id));
+    try {
+      await deleteDoc(doc(db, collectionName, item.id));
+    } catch (err) {
+      handleFirestoreError(
+        err,
+        OperationType.DELETE,
+        `${collectionName}/${item.id}`,
+      );
+    }
     await Promise.all(item.imageUrls.map((url) => deleteRemoteMedia(url)));
   },
 
@@ -497,7 +827,9 @@ export const dataService = {
             id: d.id,
             itemId: data.itemId || "",
             itemTitle: data.itemTitle || "Item",
-            participants: Array.isArray(data.participants) ? data.participants : [],
+            participants: Array.isArray(data.participants)
+              ? data.participants
+              : [],
             participantNames: data.participantNames || {},
             lastMessage: data.lastMessage,
             updatedAt: toMillis(data.updatedAt),
@@ -505,7 +837,7 @@ export const dataService = {
         });
         callback(list);
       },
-      (err) => onError?.(mapFirestorePermissionError(err)),
+      (err) => onError?.(toFriendlyListenerError(err, "chats")),
     );
   },
 
@@ -517,6 +849,13 @@ export const dataService = {
     itemTitle: string;
   }): Promise<ChatThread> {
     const chatId = buildChatId(params.currentUser.uid, params.ownerId, params.itemId);
+    const sortedParticipants = [params.currentUser.uid, params.ownerId].sort();
+    const participantNames = {
+      [params.currentUser.uid]:
+        params.currentUser.displayName || params.currentUser.email,
+      [params.ownerId]: params.ownerName || "Owner",
+    };
+
     if (!isFirebaseConfigured || !db) {
       return localStore.ensureChatThread({
         chatId,
@@ -529,32 +868,43 @@ export const dataService = {
     }
 
     const threadRef = doc(db, "chats", chatId);
-    await setDoc(
-      threadRef,
-      {
-        itemId: params.itemId,
-        itemTitle: params.itemTitle,
-        participants: [params.currentUser.uid, params.ownerId],
-        participantNames: {
-          [params.currentUser.uid]:
-            params.currentUser.displayName || params.currentUser.email,
-          [params.ownerId]: params.ownerName || "Owner",
-        },
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true },
-    );
+    let existingSnap;
+    try {
+      existingSnap = await getDoc(threadRef);
+    } catch {
+      existingSnap = null;
+    }
+
+    if (existingSnap?.exists()) {
+      try {
+        await updateDoc(threadRef, {
+          itemTitle: params.itemTitle,
+          participantNames,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `chats/${chatId}`);
+      }
+    } else {
+      try {
+        await setDoc(threadRef, {
+          itemId: params.itemId,
+          itemTitle: params.itemTitle,
+          participants: sortedParticipants,
+          participantNames,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `chats/${chatId}`);
+      }
+    }
 
     return {
       id: chatId,
       itemId: params.itemId,
       itemTitle: params.itemTitle,
-      participants: [params.currentUser.uid, params.ownerId],
-      participantNames: {
-        [params.currentUser.uid]:
-          params.currentUser.displayName || params.currentUser.email,
-        [params.ownerId]: params.ownerName || "Owner",
-      },
+      participants: sortedParticipants,
+      participantNames,
       updatedAt: Date.now(),
     };
   },
@@ -593,7 +943,8 @@ export const dataService = {
         });
         callback(list);
       },
-      (err) => onError?.(mapFirestorePermissionError(err)),
+      (err) =>
+        onError?.(toFriendlyListenerError(err, `chats/${chatId}/messages`)),
     );
   },
 
@@ -651,15 +1002,27 @@ export const dataService = {
       return;
     }
 
-    await addDoc(collection(db, "chats", params.chatId, "messages"), {
-      ...payload,
-      createdAt: serverTimestamp(),
-    });
-    await setDoc(
-      doc(db, "chats", params.chatId),
-      { lastMessage: preview, updatedAt: serverTimestamp() },
-      { merge: true },
-    );
+    try {
+      await addDoc(collection(db, "chats", params.chatId, "messages"), {
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(
+        err,
+        OperationType.CREATE,
+        `chats/${params.chatId}/messages`,
+      );
+    }
+
+    try {
+      await updateDoc(doc(db, "chats", params.chatId), {
+        lastMessage: preview,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `chats/${params.chatId}`);
+    }
   },
 
   async getAdminUsers(): Promise<AdminUserRecord[]> {
@@ -668,16 +1031,25 @@ export const dataService = {
     }
 
     const firestore = db;
-    const usersSnap = await getDocs(collection(firestore, "users"));
-    const records: AdminUserRecord[] = [];
+    let usersSnap;
+    try {
+      usersSnap = await getDocs(collection(firestore, "users"));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, "users");
+    }
 
+    const records: AdminUserRecord[] = [];
     for (const userDoc of usersSnap.docs) {
       const data = userDoc.data();
       if ((data.email || "").toLowerCase() === ADMIN_EMAIL) continue;
 
       const [lostSnap, foundSnap] = await Promise.all([
-        getDocs(query(collection(firestore, "lostItems"), where("userId", "==", userDoc.id))),
-        getDocs(query(collection(firestore, "foundItems"), where("userId", "==", userDoc.id))),
+        getDocs(
+          query(collection(firestore, "lostItems"), where("userId", "==", userDoc.id)),
+        ),
+        getDocs(
+          query(collection(firestore, "foundItems"), where("userId", "==", userDoc.id)),
+        ),
       ]);
 
       records.push({
@@ -699,15 +1071,37 @@ export const dataService = {
       return;
     }
 
-    const [lostSnap, foundSnap] = await Promise.all([
-      getDocs(query(collection(db, "lostItems"), where("userId", "==", userId))),
-      getDocs(query(collection(db, "foundItems"), where("userId", "==", userId))),
-    ]);
+    let lostSnap;
+    let foundSnap;
+    let chatsSnap;
+    try {
+      [lostSnap, foundSnap, chatsSnap] = await Promise.all([
+        getDocs(query(collection(db, "lostItems"), where("userId", "==", userId))),
+        getDocs(query(collection(db, "foundItems"), where("userId", "==", userId))),
+        getDocs(
+          query(
+            collection(db, "chats"),
+            where("participants", "array-contains", userId),
+          ),
+        ),
+      ]);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, `users/${userId}`);
+    }
 
-    const batch = writeBatch(db);
-    lostSnap.docs.forEach((d) => batch.delete(d.ref));
-    foundSnap.docs.forEach((d) => batch.delete(d.ref));
-    batch.delete(doc(db, "users", userId));
-    await batch.commit();
+    const msgRefs: DocumentReference[] = [];
+    for (const chatDoc of chatsSnap.docs) {
+      const msgsSnap = await getDocs(collection(db, "chats", chatDoc.id, "messages"));
+      msgsSnap.docs.forEach((m) => msgRefs.push(m.ref));
+    }
+    await commitDeletesInChunks(msgRefs, "chats/messages");
+
+    const refs: DocumentReference[] = [
+      ...lostSnap.docs.map((d) => d.ref),
+      ...foundSnap.docs.map((d) => d.ref),
+      ...chatsSnap.docs.map((d) => d.ref),
+      doc(db, "users", userId),
+    ];
+    await commitDeletesInChunks(refs, `users/${userId}`);
   },
 };

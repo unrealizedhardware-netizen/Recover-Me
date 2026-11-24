@@ -9,6 +9,7 @@ interface ConfirmModalProps {
   cancelLabel?: string;
   destructive?: boolean;
   busy?: boolean;
+  children?: React.ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -21,6 +22,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   cancelLabel = "Cancel",
   destructive = false,
   busy = false,
+  children,
   onConfirm,
   onCancel,
 }) => {
@@ -58,6 +60,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           </button>
         </div>
         <p className="mt-2 text-sm text-[#9AA5B4] leading-relaxed">{message}</p>
+        {children}
         <div className="mt-6 flex items-center justify-end gap-3">
           <button
             type="button"

@@ -20,6 +20,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [error, setError] = useState("");
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [needsReauthPassword, setNeedsReauthPassword] = useState(false);
+  const [reauthPassword, setReauthPassword] = useState("");
+  const [modalError, setModalError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -51,19 +54,39 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const handleDeleteAccount = async () => {
     setBusy(true);
     setError("");
+    setModalError("");
     try {
-      await dataService.deleteAccount(currentUser);
-      setConfirmDelete(false);
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Could not delete account. Please sign in again and retry.",
+      await dataService.deleteAccount(
+        currentUser,
+        needsReauthPassword ? reauthPassword : undefined,
       );
       setConfirmDelete(false);
+      setNeedsReauthPassword(false);
+      setReauthPassword("");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "";
+      if (msg === "REAUTH_REQUIRED") {
+        setNeedsReauthPassword(true);
+        setModalError("Please enter your password to confirm permanent deletion.");
+      } else if (needsReauthPassword) {
+        setModalError(msg || "Incorrect password. Please try again.");
+      } else {
+        setError(
+          msg || "Could not delete account. Please sign in again and retry.",
+        );
+        setConfirmDelete(false);
+      }
     } finally {
       setBusy(false);
     }
+  };
+
+  const closeDeleteModal = () => {
+    if (busy) return;
+    setConfirmDelete(false);
+    setNeedsReauthPassword(false);
+    setReauthPassword("");
+    setModalError("");
   };
 
   const initial = (currentUser.firstName || currentUser.displayName || "U")
@@ -165,7 +188,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         <button
           type="button"
-          onClick={() => setConfirmDelete(true)}
+          onClick={() => {
+            setModalError("");
+            setNeedsReauthPassword(false);
+            setReauthPassword("");
+            setConfirmDelete(true);
+          }}
           className="min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-[#242936] border border-[#FF4444]/60 hover:bg-[#FF4444]/10 active:scale-[0.98] text-sm font-semibold text-[#FF6B6B] transition-all"
         >
           <Trash2 className="w-4 h-4" />
@@ -186,13 +214,38 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <ConfirmModal
         open={confirmDelete}
         title="Delete Account"
-        message="This will permanently delete your account and all your lost/found posts. This action cannot be undone."
-        confirmLabel="Delete Account"
+        message="This will permanently delete your account, your lost/found posts, and your chat messages. This action cannot be undone."
+        confirmLabel={needsReauthPassword ? "Confirm & Delete" : "Delete Account"}
         destructive
         busy={busy}
         onConfirm={handleDeleteAccount}
-        onCancel={() => !busy && setConfirmDelete(false)}
-      />
+        onCancel={closeDeleteModal}
+      >
+        {(needsReauthPassword || modalError) && (
+          <div className="mt-4 space-y-2.5">
+            {modalError && (
+              <p className="rounded-xl border border-[#FF4444]/50 bg-[#FF4444]/10 px-3 py-2 text-xs text-[#FFB4B4]">
+                {modalError}
+              </p>
+            )}
+            {needsReauthPassword && (
+              <div>
+                <label className="block text-xs font-medium text-[#9AA5B4] mb-1">
+                  Enter Current Password
+                </label>
+                <input
+                  type="password"
+                  value={reauthPassword}
+                  onChange={(e) => setReauthPassword(e.target.value)}
+                  placeholder="Password"
+                  autoComplete="current-password"
+                  className="w-full min-h-[44px] rounded-xl bg-[#2D3340] border border-white/10 px-3.5 py-2 text-sm text-white placeholder-[#7E8A99] focus:outline-none focus:border-[#FF4444]"
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </ConfirmModal>
     </div>
   );
 };

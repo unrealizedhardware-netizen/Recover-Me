@@ -11,6 +11,12 @@ export type UploadFolder =
   | "chat_audio";
 
 const MAX_UPLOAD_BYTES: Record<UploadFolder, number> = {
+  // These max sizes apply when using signed URLs (EXPO_PUBLIC_UPLOAD_SIGNER_URL configured).
+  // When using data URL fallback (no signer), these limits are stricter:
+  // - chat_photos: ~260KB (base64-encoded from ~350KB raw)
+  // - chat_videos: ~430KB (base64-encoded from ~570KB raw)
+  // - chat_audio: ~330KB (base64-encoded from ~440KB raw)
+  // Users with EXPO_PUBLIC_UPLOAD_SIGNER_URL configured can upload larger files.
   lost_items: 2_000_000,
   found_items: 2_000_000,
   profile_photos: 1_000_000,
@@ -101,19 +107,41 @@ async function compressWebImageUri(uri: string): Promise<string> {
   });
 }
 
-async function readUriAsDataUrl(uri: string, maxChars: number): Promise<string> {
+// On native, fetch(file://...) blobs often arrive with an empty or generic
+// MIME type, producing data URLs like `data:application/octet-stream;base64,...`
+// that video/audio players refuse to play. Rewrite those with the real type.
+function normalizeDataUrlMime(dataUrl: string, mimeType: string): string {
+  const comma = dataUrl.indexOf(",");
+  if (comma === -1) return dataUrl;
+  const meta = dataUrl.slice(0, comma);
+  if (!meta.includes(";base64")) return dataUrl;
+  const current = meta.slice("data:".length).split(";")[0];
+  if (current && current !== "application/octet-stream") return dataUrl;
+  return `data:${mimeType};base64,${dataUrl.slice(comma + 1)}`;
+}
+
+async function readUriAsDataUrl(
+  uri: string,
+  maxChars: number,
+  mimeType: string,
+  folder: UploadFolder,
+): Promise<string> {
   const res = await fetch(uri);
   const blob = await res.blob();
-  const dataUrl = await new Promise<string>((resolve, reject) => {
+  // Fail fast with a friendly message instead of reading an oversized file
+  // into memory and then rejecting it after base64 encoding.
+  if (blob.size > 0 && Math.ceil((blob.size * 4) / 3) > maxChars) {
+    throw new Error(tooLargeMessage(folder));
+  }
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Failed to read media file."));
     reader.onload = () => resolve(String(reader.result));
     reader.readAsDataURL(blob);
   });
+  const dataUrl = normalizeDataUrlMime(rawDataUrl, mimeType);
   if (dataUrl.length > maxChars) {
-    throw new Error(
-      "This media clip is too large for inline storage. Please record a shorter clip or configure an external upload signer.",
-    );
+    throw new Error(tooLargeMessage(folder));
   }
   return dataUrl;
 }
@@ -237,9 +265,9 @@ async function uploadInner(
   }
 
   if (folder === "chat_videos") {
-    return readUriAsDataUrl(uri, 430000);
+    return readUriAsDataUrl(uri, 430000, "video/mp4", folder);
   }
-  return readUriAsDataUrl(uri, 330000);
+  return readUriAsDataUrl(uri, 330000, "audio/mp4", folder);
 }
 
 export async function deleteFromCloudflare(url: string): Promise<void> {

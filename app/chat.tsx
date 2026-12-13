@@ -58,16 +58,58 @@ function VideoMessage({ url, width }: { url: string; width: number }) {
   const player = useVideoPlayer(url, (p) => {
     p.loop = false;
   });
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const statusSub = player.addListener("statusChange", ({ status, error: playerError }) => {
+      if (status === "error") {
+        setError(playerError?.message || "Video playback error");
+      } else if (status === "readyToPlay") {
+        setError(null);
+      }
+    });
+    const playingSub = player.addListener("playingChange", ({ isPlaying: playing }) => {
+      setIsPlaying(playing);
+    });
+
+    return () => {
+      statusSub.remove();
+      playingSub.remove();
+      player.release?.();
+    };
+  }, [player, url]);
+
+  const widthStyle = {
+    width: Math.min(width * 0.6, 320),
+    height: Math.min(width * 0.4, 220),
+  };
+
+  if (error) {
+    return (
+      <View style={[styles.chatVideo, widthStyle]}>
+        <Text style={styles.chatVideoError}>{error}</Text>
+        <Text
+          style={{ marginTop: 8, fontSize: 12, color: colors.neutral }}
+          onPress={() => {
+            setError(null);
+            player.replaceAsync(url).catch(() => {});
+          }}
+        >
+          Tap to retry
+        </Text>
+      </View>
+    );
+  }
+
   return (
     <VideoView
       player={player}
-      style={[
-        styles.chatVideo,
-        { width: Math.min(width * 0.6, 320), height: Math.min(width * 0.4, 220) },
-      ]}
+      style={[styles.chatVideo, widthStyle]}
       allowsFullscreen
       allowsPictureInPicture={false}
       contentFit="cover"
+      nativeControls
     />
   );
 }
@@ -88,9 +130,26 @@ function AudioMessage({
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
   const [totalDuration, setTotalDuration] = useState(duration || 0);
+  const [isMounted, setIsMounted] = useState(true);
 
+  // Set up audio mode once on mount
+  useEffect(() => {
+    ;(async () => {
+      try {
+        await Audio.setAudioModeAsync({
+          allowsRecordingIOS: false,
+          playsInSilentModeIOS: true,
+        });
+      } catch (e) {
+        console.warn("Audio mode setup failed:", e);
+      }
+    })();
+  }, []);
+
+  // Cleanup on unmount
   useEffect(() => {
     return () => {
+      setIsMounted(false);
       sound?.unloadAsync().catch(() => {});
     };
   }, [sound]);
@@ -102,7 +161,7 @@ function AudioMessage({
           { uri: url },
           { shouldPlay: true },
           (status) => {
-            if (status.isLoaded) {
+            if (status.isLoaded && isMounted) {
               setPosition(status.positionMillis || 0);
               setTotalDuration(status.durationMillis || duration || 0);
               if (status.didJustFinish) {
@@ -122,7 +181,9 @@ function AudioMessage({
         setPlaying(true);
       }
     } catch (error: any) {
-      showAlert("Audio Error", error?.message || "Could not play audio.");
+      if (isMounted) {
+        showAlert("Audio Error", error?.message || "Could not play audio.");
+      }
     }
   };
 
@@ -465,6 +526,9 @@ export default function ChatScreen() {
               source={{ uri: item.imageUrl }}
               style={[styles.chatImage, { width: imageSize, height: imageSize }]}
               resizeMode="cover"
+              onError={(e) => {
+                console.warn("Image load error:", e);
+              }}
             />
           </TouchableOpacity>
         ) : item.videoUrl ? (
@@ -653,6 +717,9 @@ export default function ChatScreen() {
               source={{ uri: previewImage }}
               style={[styles.previewImage, { width }]}
               resizeMode="contain"
+              onError={(e) => {
+                console.warn("Image load error:", e);
+              }}
             />
           )}
         </View>

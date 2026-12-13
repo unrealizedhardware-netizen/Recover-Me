@@ -186,6 +186,9 @@ export default function ItemDetailsScreen() {
                     source={{ uri: url }}
                     style={[styles.image, { width }]}
                     resizeMode="cover"
+                    onError={(e) => {
+                      console.warn("Image load error:", e);
+                    }}
                   />
                 </TouchableOpacity>
               ))}

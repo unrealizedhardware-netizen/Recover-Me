@@ -46,8 +46,8 @@ export default function AdminUsersScreen() {
       setFilteredUsers(users);
     } else {
       const filtered = users.filter(user =>
-        user.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        `${user.firstName} ${user.lastName}`.toLowerCase().includes(searchQuery.toLowerCase())
+        (user.email || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+        `${user.firstName || ''} ${user.lastName || ''}`.toLowerCase().includes(searchQuery.toLowerCase())
       );
       setFilteredUsers(filtered);
     }
@@ -74,10 +74,10 @@ export default function AdminUsersScreen() {
 
         usersData.push({
           id: userDoc.id,
-          email: userData.email || 'No email',
-          firstName: userData.firstName || 'No',
-          lastName: userData.lastName || 'Name',
-          photoURL: userData.photoURL || null,
+          email: userData?.email || 'No email',
+          firstName: userData?.firstName || 'No',
+          lastName: userData?.lastName || 'Name',
+          photoURL: userData?.photoURL || null,
           totalPosts,
         });
       }
@@ -166,13 +166,13 @@ export default function AdminUsersScreen() {
             ) : (
               <View style={styles.avatarPlaceholder}>
                 <Text style={styles.avatarInitial}>
-                  {item.firstName.charAt(0).toUpperCase()}
+                  {item.firstName?.charAt(0)?.toUpperCase() ?? '?'}
                 </Text>
               </View>
             )}
             <View style={styles.userInfo}>
-              <Text style={styles.userName}>{item.firstName} {item.lastName}</Text>
-              <Text style={styles.userEmail}>{item.email}</Text>
+              <Text style={styles.userName}>{item.firstName || 'No'} {item.lastName || 'Name'}</Text>
+              <Text style={styles.userEmail}>{item.email || 'No email'}</Text>
               <Text style={styles.userPosts}>{item.totalPosts} posts</Text>
             </View>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete user" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}

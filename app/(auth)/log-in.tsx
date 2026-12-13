@@ -1,4 +1,4 @@
-import { Link } from "expo-router";
+import { Link, useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -23,6 +23,7 @@ export default function LogInScreen() {
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState("");
   const { signIn, resendVerification, resetPassword } = useAuth();
+  const router = useRouter();
 
   const handleLogIn = async () => {
     setFormError("");
@@ -37,6 +38,13 @@ export default function LogInScreen() {
     setLoading(true);
     try {
       await signIn(email, password);
+      // Route based on admin email check
+      const adminEmail = (process.env.EXPO_PUBLIC_ADMIN_EMAIL || "admin@recoverme.com").toLowerCase();
+      if (email.trim().toLowerCase() === adminEmail) {
+        router.replace("/(admin)/users");
+      } else {
+        router.replace("/(tabs)");
+      }
     } catch (error: any) {
       if (error.message === "EMAIL_NOT_VERIFIED") {
         showConfirm(

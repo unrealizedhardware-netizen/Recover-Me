@@ -11,7 +11,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { useAuth } from '../../contexts/AuthContext';
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { showAlert } from '../../utils/dialog';
 import { validateSignupForm } from '../../utils/validation';
 import { colors, fonts, radii } from "../../constants/theme";
@@ -27,6 +27,7 @@ export default function SignUpScreen() {
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState('');
   const { signUp } = useAuth();
+  const router = useRouter();
 
   const handleSignUp = async () => {
     setFormError('');
@@ -47,6 +48,7 @@ export default function SignUpScreen() {
     setLoading(true);
     try {
       await signUp(email, password, firstName, lastName);
+      router.replace('/(tabs)');
     } catch (error: any) {
       setFormError(error.message);
       showAlert('Sign Up Error', error.message);

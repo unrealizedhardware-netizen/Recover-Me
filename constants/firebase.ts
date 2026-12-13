@@ -22,7 +22,7 @@ const firestoreDatabaseId =
   "(default)";
 
 export const ADMIN_EMAIL = (
-  process.env.EXPO_PUBLIC_ADMIN_EMAIL || "unrealizedhardware@gmail.com"
+  process.env.EXPO_PUBLIC_ADMIN_EMAIL || "admin@recoverme.com"
 ).toLowerCase();
 
 export const isFirebaseConfigured = Boolean(

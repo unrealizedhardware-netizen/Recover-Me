@@ -13,6 +13,7 @@ import { collection, query, orderBy, onSnapshot, doc, deleteDoc } from 'firebase
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { db } from '../../constants/firebase';
 import { showAlert, showConfirm } from '../../utils/dialog';
+import { colors, fonts, radii } from "../../constants/theme";
 
 interface Item {
   id: string;
@@ -118,7 +119,7 @@ export default function AdminReportsScreen() {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1E90FF" />
+        <ActivityIndicator size="large" color={colors.secondary} />
       </View>
     );
   }
@@ -134,7 +135,8 @@ export default function AdminReportsScreen() {
         <TextInput
           style={styles.searchInput}
           placeholder="Search reports..."
-          placeholderTextColor="#7E8A99"
+          accessibilityLabel="Search reports..."
+          placeholderTextColor={colors.outline}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
@@ -152,14 +154,14 @@ export default function AdminReportsScreen() {
       </View>
 
       <View style={styles.tabs}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={[styles.tab, activeTab === 'lost' && styles.activeTab]}
           onPress={() => setActiveTab('lost')}>
           <Text style={[styles.tabText, activeTab === 'lost' && styles.activeTabText]}>
             Lost Reports
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={[styles.tab, activeTab === 'found' && styles.activeTab]}
           onPress={() => setActiveTab('found')}>
           <Text style={[styles.tabText, activeTab === 'found' && styles.activeTabText]}>
@@ -188,7 +190,7 @@ export default function AdminReportsScreen() {
                 {item.createdAt?.toDate?.()?.toLocaleDateString?.() || 'Recently'}
               </Text>
             </View>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               style={styles.deleteButton}
               onPress={() => handleDelete(item.id, activeTab)}>
               <Text style={styles.deleteButtonText}>Delete</Text>
@@ -210,11 +212,11 @@ export default function AdminReportsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1A1D26',
+    backgroundColor: colors.background,
   },
   loadingContainer: {
     flex: 1,
-    backgroundColor: '#1A1D26',
+    backgroundColor: colors.background,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -225,27 +227,31 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+    fontFamily: fonts.bold,
+    color: colors.onSurface,
   },
   searchContainer: {
+    borderColor: colors.outlineVariant,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#2D3340',
-    borderRadius: 12,
+    backgroundColor: colors.inputFill,
+    borderRadius: radii.md,
     marginHorizontal: 20,
     marginBottom: 20,
     paddingHorizontal: 16,
   },
   searchIcon: {
     fontSize: 20,
+    fontFamily: fonts.regular,
     marginRight: 8,
   },
   searchInput: {
     flex: 1,
     padding: 14,
-    color: '#FFFFFF',
+    color: colors.onSurface,
     fontSize: 16,
+    fontFamily: fonts.regular,
   },
   stats: {
     flexDirection: 'row',
@@ -253,22 +259,25 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   statCard: {
+    borderColor: colors.border,
+    borderWidth: 1,
     flex: 1,
-    backgroundColor: '#2D3340',
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
     padding: 20,
     marginHorizontal: 8,
     alignItems: 'center',
   },
   statNumber: {
     fontSize: 32,
-    fontWeight: 'bold',
-    color: '#1E90FF',
+    fontFamily: fonts.bold,
+    color: colors.secondary,
     marginBottom: 4,
   },
   statLabel: {
     fontSize: 14,
-    color: '#7E8A99',
+    fontFamily: fonts.regular,
+    color: colors.neutral,
   },
   tabs: {
     flexDirection: 'row',
@@ -283,25 +292,27 @@ const styles = StyleSheet.create({
     borderBottomColor: 'transparent',
   },
   activeTab: {
-    borderBottomColor: '#1E90FF',
+    borderBottomColor: colors.secondary,
   },
   tabText: {
     fontSize: 16,
-    fontWeight: '600',
-    color: '#7E8A99',
+    fontFamily: fonts.semibold,
+    color: colors.neutral,
   },
   activeTabText: {
-    color: '#1E90FF',
+    color: colors.secondary,
   },
   listContent: {
     paddingHorizontal: 20,
     paddingBottom: 100,
   },
   listItem: {
+    borderColor: colors.border,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#2D3340',
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
     padding: 12,
     marginBottom: 12,
   },
@@ -309,7 +320,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 8,
-    backgroundColor: '#1A1D26',
+    backgroundColor: colors.surfaceLow,
   },
   placeholderImage: {
     justifyContent: 'center',
@@ -317,6 +328,7 @@ const styles = StyleSheet.create({
   },
   placeholderText: {
     fontSize: 24,
+    fontFamily: fonts.regular,
   },
   itemInfo: {
     flex: 1,
@@ -324,29 +336,32 @@ const styles = StyleSheet.create({
   },
   itemTitle: {
     fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+    fontFamily: fonts.bold,
+    color: colors.onSurface,
     marginBottom: 4,
   },
   itemSubtitle: {
     fontSize: 12,
-    color: '#7E8A99',
+    fontFamily: fonts.regular,
+    color: colors.neutral,
   },
   deleteButton: {
-    backgroundColor: '#FF4444',
-    borderRadius: 8,
+    minHeight: 48,
+    backgroundColor: colors.error,
+    borderRadius: radii.md,
     paddingVertical: 8,
     paddingHorizontal: 16,
   },
   deleteButtonText: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: fonts.semibold,
   },
   emptyText: {
     textAlign: 'center',
-    color: '#7E8A99',
+    color: colors.neutral,
     fontSize: 16,
+    fontFamily: fonts.regular,
     marginTop: 40,
   },
 });

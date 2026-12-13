@@ -1,26 +1,53 @@
+import {
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  useFonts,
+} from "@expo-google-fonts/inter";
 import { Stack, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { Text, TouchableOpacity } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { colors, fonts } from "../constants/theme";
 import { AuthProvider } from "../contexts/AuthContext";
 
 function BackButton() {
   const router = useRouter();
   return (
-    <TouchableOpacity onPress={() => router.back()} style={{ padding: 10 }}>
-      <Text style={{ color: "#FFFFFF", fontSize: 24 }}>←</Text>
+    <TouchableOpacity hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      onPress={() => router.back()}
+      accessibilityRole="button"
+      accessibilityLabel="Go back"
+      style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+    >
+      <Text style={{ color: colors.onSurface, fontSize: 24 }}>←</Text>
     </TouchableOpacity>
   );
 }
 
 export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+  });
+  if (!fontsLoaded) {
+    return null;
+  }
   return (
     <SafeAreaProvider>
+      <StatusBar style="dark" />
       <AuthProvider>
         <Stack
           screenOptions={{
             headerShown: false,
-            headerStyle: { backgroundColor: "#1A1D26" },
-            headerTintColor: "#FFFFFF",
+            headerStyle: { backgroundColor: colors.surface },
+            headerTintColor: colors.onSurface,
+            headerShadowVisible: false,
+            headerTitleStyle: { fontFamily: fonts.semibold, fontSize: 18 },
+            contentStyle: { backgroundColor: colors.background },
           }}
         >
           <Stack.Screen name="index" />

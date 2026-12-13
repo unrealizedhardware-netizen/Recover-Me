@@ -363,7 +363,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onSignedIn }) => {
 
               <div>
                 <label className="block text-xs font-medium text-[#9AA5B4] mb-1">
-                  Password (min 6 characters)
+                  Password (min 8 characters)
                 </label>
                 <div className="relative flex items-center">
                   <input

@@ -13,10 +13,11 @@ import {
 } from 'react-native';
 import { collection, query, getDocs, deleteDoc, doc, where } from 'firebase/firestore';
 import { db } from '../../constants/firebase';
-import { deleteUserPhotos } from '../../constants/cloudflare';
+import { adminDeleteUser } from '../../constants/cloudflare';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showAlert, showConfirm } from '../../utils/dialog';
+import { colors, fonts, radii } from "../../constants/theme";
 
 interface UserData {
   id: string;
@@ -112,7 +113,7 @@ export default function AdminUsersScreen() {
             await deleteDoc(doc(db, 'foundItems', item.id));
           }
 
-          await deleteUserPhotos(userId);
+          await adminDeleteUser(userId);
           await deleteDoc(doc(db, 'users', userId));
 
           setUsers(prev => prev.filter(u => u.id !== userId));
@@ -129,7 +130,7 @@ export default function AdminUsersScreen() {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1E90FF" />
+        <ActivityIndicator size="large" color={colors.secondary} />
       </View>
     );
   }
@@ -139,17 +140,18 @@ export default function AdminUsersScreen() {
       {/* ✅ FIX #1: paddingTop uses safe area inset */}
       <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
         <Text style={styles.title}>Users ({totalUsers})</Text>
-        <TouchableOpacity onPress={loadUsers}>
-          <Ionicons name="refresh-outline" size={24} color="#1E90FF" />
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh users" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={loadUsers}>
+          <Ionicons name="refresh-outline" size={24} color={colors.secondary} />
         </TouchableOpacity>
       </View>
 
       <View style={styles.searchContainer}>
-        <Ionicons name="search" size={20} color="#7E8A99" style={styles.searchIcon} />
+        <Ionicons name="search" size={20} color={colors.neutral} style={styles.searchIcon} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search users..."
-          placeholderTextColor="#7E8A99"
+          accessibilityLabel="Search users..."
+          placeholderTextColor={colors.outline}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
@@ -173,11 +175,11 @@ export default function AdminUsersScreen() {
               <Text style={styles.userEmail}>{item.email}</Text>
               <Text style={styles.userPosts}>{item.totalPosts} posts</Text>
             </View>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete user" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               style={styles.deleteButton}
               onPress={() => deleteUser(item.id, `${item.firstName} ${item.lastName}`)}
             >
-              <Ionicons name="trash-outline" size={20} color="#FF4444" />
+              <Ionicons name="trash-outline" size={20} color={colors.error} />
             </TouchableOpacity>
           </View>
         )}
@@ -194,8 +196,8 @@ export default function AdminUsersScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#1A1D26' },
-  loadingContainer: { flex: 1, backgroundColor: '#1A1D26', justifyContent: 'center', alignItems: 'center' },
+  container: { flex: 1, backgroundColor: colors.background },
+  loadingContainer: { flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -203,37 +205,41 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 16,
   },
-  title: { fontSize: 24, fontWeight: 'bold', color: '#FFFFFF' },
+  title: { fontFamily: fonts.bold, fontSize: 24, color: colors.onSurface },
   searchContainer: {
+    borderColor: colors.outlineVariant,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#2D3340',
-    borderRadius: 12,
+    backgroundColor: colors.inputFill,
+    borderRadius: radii.md,
     marginHorizontal: 20,
     marginBottom: 16,
     paddingHorizontal: 16,
   },
   searchIcon: { marginRight: 8 },
-  searchInput: { flex: 1, padding: 14, color: '#FFFFFF', fontSize: 16 },
+  searchInput: { flex: 1, padding: 14, color: colors.onSurface, fontFamily: fonts.regular, fontSize: 16 },
   listContent: { paddingHorizontal: 20, paddingBottom: 100 },
   userCard: {
+    borderColor: colors.border,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#2D3340',
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
     padding: 16,
     marginBottom: 12,
   },
   avatar: { width: 50, height: 50, borderRadius: 25 },
   avatarPlaceholder: {
     width: 50, height: 50, borderRadius: 25,
-    backgroundColor: '#1E90FF', justifyContent: 'center', alignItems: 'center',
+    backgroundColor: colors.primaryContainer, justifyContent: 'center', alignItems: 'center',
   },
-  avatarInitial: { fontSize: 22, fontWeight: 'bold', color: '#FFFFFF' },
+  avatarInitial: { fontFamily: fonts.bold, fontSize: 22, color: colors.onPrimary },
   userInfo: { flex: 1, marginLeft: 12 },
-  userName: { fontSize: 16, fontWeight: 'bold', color: '#FFFFFF', marginBottom: 2 },
-  userEmail: { fontSize: 12, color: '#7E8A99', marginBottom: 2 },
-  userPosts: { fontSize: 12, color: '#1E90FF' },
+  userName: { fontFamily: fonts.bold, fontSize: 16, color: colors.onSurface, marginBottom: 2 },
+  userEmail: { fontFamily: fonts.regular, fontSize: 12, color: colors.neutral, marginBottom: 2 },
+  userPosts: { fontFamily: fonts.regular, fontSize: 12, color: colors.secondary },
   deleteButton: { padding: 8 },
-  emptyText: { textAlign: 'center', color: '#7E8A99', fontSize: 16, marginTop: 40 },
+  emptyText: { textAlign: 'center', color: colors.neutral, fontFamily: fonts.regular, fontSize: 16, marginTop: 40 },
 });

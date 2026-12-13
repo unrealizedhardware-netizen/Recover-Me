@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { colors, fonts, radii, shadow } from "../constants/theme";
 
 interface ItemCardProps {
   title: string;
@@ -16,31 +17,44 @@ export default function ItemCard({
   location,
   imageUrl,
   badgeLabel,
-  badgeColor = "#1E90FF",
+  badgeColor = colors.secondary,
   onPress,
 }: ItemCardProps) {
   return (
-    <TouchableOpacity style={styles.card} onPress={onPress}>
-      {imageUrl ? (
-        <Image source={{ uri: imageUrl }} style={styles.image} />
-      ) : (
-        <View style={[styles.image, styles.placeholder]}>
-          <Ionicons name="image-outline" size={36} color="#7E8A99" />
-        </View>
-      )}
-      <View style={styles.info}>
+    <TouchableOpacity
+      style={styles.card}
+      onPress={onPress}
+      activeOpacity={0.9}
+      accessibilityRole="button"
+      accessibilityLabel={`${badgeLabel ? badgeLabel + ": " : ""}${title}, ${location}. Open details`}
+    >
+      <View>
+        {imageUrl ? (
+          <Image source={{ uri: imageUrl }} style={styles.image} />
+        ) : (
+          <View style={[styles.image, styles.placeholder]}>
+            <Ionicons name="image-outline" size={44} color={colors.outline} />
+          </View>
+        )}
         {badgeLabel ? (
           <View style={[styles.badge, { backgroundColor: badgeColor }]}>
             <Text style={styles.badgeText}>{badgeLabel}</Text>
           </View>
         ) : null}
-        <Text style={styles.title} numberOfLines={1}>
+      </View>
+      <View style={styles.info}>
+        <Text style={styles.title} numberOfLines={2}>
           {title}
         </Text>
-        <Text style={styles.location} numberOfLines={1}>
-          <Ionicons name="location-outline" size={12} color="#7E8A99" />{" "}
-          {location}
-        </Text>
+        <View style={styles.locationRow}>
+          <Ionicons name="location-outline" size={16} color={colors.secondary} />
+          <Text style={styles.location} numberOfLines={1}>
+            {location}
+          </Text>
+        </View>
+        <View style={styles.cta}>
+          <Text style={styles.ctaText}>View details</Text>
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -48,42 +62,73 @@ export default function ItemCard({
 
 const styles = StyleSheet.create({
   card: {
-    width: "50%",
-    padding: 8,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: "hidden",
+    marginBottom: 16,
+    ...shadow.level1,
   },
   image: {
     width: "100%",
-    height: 150,
-    borderRadius: 12,
-    backgroundColor: "#2D3340",
+    height: 200,
+    backgroundColor: colors.surfaceContainer,
   },
   placeholder: {
     justifyContent: "center",
     alignItems: "center",
   },
-  info: {
-    marginTop: 8,
-  },
   badge: {
-    alignSelf: "flex-start",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    marginBottom: 4,
+    position: "absolute",
+    top: 12,
+    left: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.sm,
   },
   badgeText: {
-    fontSize: 9,
-    fontWeight: "bold",
-    color: "#FFFFFF",
+    color: colors.onPrimary,
+    fontSize: 12,
+    fontFamily: fonts.semibold,
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+  },
+  info: {
+    padding: 16,
+    gap: 8,
   },
   title: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "#FFFFFF",
-    marginBottom: 4,
+    fontSize: 18,
+    lineHeight: 26,
+    fontFamily: fonts.semibold,
+    color: colors.onSurface,
+  },
+  locationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
   location: {
-    fontSize: 12,
-    color: "#7E8A99",
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.regular,
+    color: colors.neutral,
+  },
+  cta: {
+    minHeight: 44,
+    marginTop: 4,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceContainer,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ctaText: {
+    fontSize: 14,
+    fontFamily: fonts.medium,
+    color: colors.onSurface,
   },
 });

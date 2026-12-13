@@ -18,6 +18,7 @@ import SafeAreaScreen from "../components/SafeAreaScreen";
 import { db } from "../constants/firebase";
 import { useAuth } from "../contexts/AuthContext";
 import { showAlert } from "../utils/dialog";
+import { colors, fonts, radii, shadow } from "../constants/theme";
 
 interface ItemData {
   id: string;
@@ -145,7 +146,7 @@ export default function ItemDetailsScreen() {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1E90FF" />
+        <ActivityIndicator size="large" color={colors.secondary} />
       </View>
     );
   }
@@ -176,7 +177,7 @@ export default function ItemDetailsScreen() {
               style={styles.imageGallery}
             >
               {item.imageUrls.map((url: string, index: number) => (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={`View photo ${index + 1}`} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   key={index}
                   onPress={() => openImageViewer(index)}
                   activeOpacity={0.9}
@@ -191,13 +192,13 @@ export default function ItemDetailsScreen() {
             </ScrollView>
           ) : (
             <View style={[styles.image, styles.placeholderImage, { width }]}>
-              <Ionicons name="image-outline" size={80} color="#7E8A99" />
+              <Ionicons name="image-outline" size={80} color={colors.neutral} />
             </View>
           )}
 
           {item.imageUrls && item.imageUrls.length > 1 && (
             <View style={styles.imageCounter}>
-              <Ionicons name="images-outline" size={16} color="#FFFFFF" />
+              <Ionicons name="images-outline" size={16} color={colors.onPrimary} />
               <Text style={styles.imageCounterText}>
                 {item.imageUrls.length} photos
               </Text>
@@ -205,24 +206,31 @@ export default function ItemDetailsScreen() {
           )}
 
           <View style={styles.detailsCard}>
-            <View style={styles.badge}>
+            <View style={styles.section}>
+            <View
+              style={[
+                styles.badge,
+                { backgroundColor: isLost ? colors.error : colors.secondary },
+              ]}
+            >
               <Text style={styles.badgeText}>{isLost ? "LOST" : "FOUND"}</Text>
             </View>
 
             <Text style={styles.itemTitle}>{title}</Text>
 
             {isLost && item.description && (
-              <View style={styles.section}>
+              <View style={styles.descriptionBlock}>
                 <Text style={styles.sectionTitle}>Description</Text>
                 <Text style={styles.description}>{item.description}</Text>
               </View>
             )}
+            </View>
 
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Details</Text>
 
               <View style={styles.detailRow}>
-                <Ionicons name="calendar-outline" size={20} color="#7E8A99" />
+                <Ionicons name="calendar-outline" size={20} color={colors.neutral} />
                 <Text style={styles.detailLabel}>
                   {isLost ? "Date Lost" : "Date Found"}
                 </Text>
@@ -238,7 +246,7 @@ export default function ItemDetailsScreen() {
               </View>
 
               <View style={styles.detailRow}>
-                <Ionicons name="location-outline" size={20} color="#7E8A99" />
+                <Ionicons name="location-outline" size={20} color={colors.neutral} />
                 <Text style={styles.detailLabel}>Location</Text>
                 <Text style={styles.detailValue}>{location}</Text>
               </View>
@@ -248,13 +256,13 @@ export default function ItemDetailsScreen() {
               <Text style={styles.sectionTitle}>Posted By</Text>
 
               <View style={styles.detailRow}>
-                <Ionicons name="person-outline" size={20} color="#7E8A99" />
+                <Ionicons name="person-outline" size={20} color={colors.neutral} />
                 <Text style={styles.detailLabel}>Name</Text>
                 <Text style={styles.detailValue}>{posterFullName}</Text>
               </View>
 
               <View style={styles.detailRow}>
-                <Ionicons name="mail-outline" size={20} color="#7E8A99" />
+                <Ionicons name="mail-outline" size={20} color={colors.neutral} />
                 <Text style={styles.detailLabel}>Email</Text>
                 <Text style={styles.detailValue}>
                   {item.userEmail || "Not provided"}
@@ -266,35 +274,35 @@ export default function ItemDetailsScreen() {
               <Text style={styles.sectionTitle}>Contact Information</Text>
 
               {item.contactPhone && (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   style={styles.contactRow}
                   onPress={() => handleCall(item.contactPhone)}
                 >
-                  <Ionicons name="call" size={24} color="#1E90FF" />
+                  <Ionicons name="call" size={24} color={colors.secondary} />
                   <View style={styles.contactInfo}>
                     <Text style={styles.contactLabel}>Phone</Text>
                     <Text style={styles.contactValue}>{item.contactPhone}</Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={20} color="#7E8A99" />
+                  <Ionicons name="chevron-forward" size={20} color={colors.neutral} />
                 </TouchableOpacity>
               )}
 
               {item.userEmail && (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   style={styles.contactRow}
                   onPress={() => handleEmail(item.userEmail)}
                 >
-                  <Ionicons name="mail" size={24} color="#1E90FF" />
+                  <Ionicons name="mail" size={24} color={colors.secondary} />
                   <View style={styles.contactInfo}>
                     <Text style={styles.contactLabel}>Email</Text>
                     <Text style={styles.contactValue}>{item.userEmail}</Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={20} color="#7E8A99" />
+                  <Ionicons name="chevron-forward" size={20} color={colors.neutral} />
                 </TouchableOpacity>
               )}
 
               {user && user.uid !== item.userId && (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   style={styles.chatButton}
                   onPress={() =>
                     router.push({
@@ -308,7 +316,7 @@ export default function ItemDetailsScreen() {
                     })
                   }
                 >
-                  <Ionicons name="chatbubble-ellipses" size={22} color="#FFFFFF" />
+                  <Ionicons name="chatbubble-ellipses" size={22} color={colors.onPrimary} />
                   <Text style={styles.chatButtonText}>Chat with Owner</Text>
                 </TouchableOpacity>
               )}
@@ -324,11 +332,11 @@ export default function ItemDetailsScreen() {
           onRequestClose={() => setIsImageViewerOpen(false)}
         >
           <View style={styles.imageViewerContainer}>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close photo viewer" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               style={styles.closeButton}
               onPress={() => setIsImageViewerOpen(false)}
             >
-              <Ionicons name="close" size={32} color="#FFFFFF" />
+              <Ionicons name="close" size={32} color={colors.onPrimary} />
             </TouchableOpacity>
 
             <ScrollView
@@ -367,14 +375,14 @@ export default function ItemDetailsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.background,
   },
   scrollView: {
     flex: 1,
   },
   loadingContainer: {
     flex: 1,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.background,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -383,7 +391,7 @@ const styles = StyleSheet.create({
   },
   image: {
     height: 300,
-    backgroundColor: "#2D3340",
+    backgroundColor: colors.surfaceContainer,
   },
   placeholderImage: {
     justifyContent: "center",
@@ -401,46 +409,56 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   imageCounterText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: fonts.semibold,
     marginLeft: 4,
   },
   detailsCard: {
-    backgroundColor: "#1A1D26",
-    padding: 24,
+    backgroundColor: colors.background,
+    padding: 16,
+    gap: 16,
   },
   badge: {
     alignSelf: "flex-start",
-    backgroundColor: "#1E90FF",
+    backgroundColor: colors.secondary,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
     marginBottom: 16,
   },
   badgeText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontSize: 12,
-    fontWeight: "bold",
+    fontFamily: fonts.bold,
   },
   itemTitle: {
     fontSize: 24,
-    fontWeight: "bold",
-    color: "#FFFFFF",
+    fontFamily: fonts.bold,
+    color: colors.onSurface,
     marginBottom: 24,
   },
   section: {
-    marginBottom: 24,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 16,
+    ...shadow.level1,
+  },
+  descriptionBlock: {
+    marginTop: 16,
   },
   sectionTitle: {
     fontSize: 18,
-    fontWeight: "bold",
-    color: "#FFFFFF",
+    fontFamily: fonts.bold,
+    color: colors.onSurface,
     marginBottom: 16,
   },
   description: {
     fontSize: 16,
-    color: "#FFFFFF",
+    fontFamily: fonts.regular,
+    color: colors.onSurface,
     lineHeight: 24,
   },
   detailRow: {
@@ -448,24 +466,27 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#2D3340",
+    borderBottomColor: colors.border,
   },
   detailLabel: {
     fontSize: 16,
-    color: "#7E8A99",
+    fontFamily: fonts.regular,
+    color: colors.neutral,
     marginLeft: 12,
     flex: 1,
   },
   detailValue: {
     fontSize: 16,
-    color: "#FFFFFF",
-    fontWeight: "500",
+    fontFamily: fonts.medium,
+    color: colors.onSurface,
   },
   contactRow: {
+    borderColor: colors.border,
+    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
     padding: 16,
     marginBottom: 12,
   },
@@ -475,28 +496,30 @@ const styles = StyleSheet.create({
   },
   contactLabel: {
     fontSize: 12,
-    color: "#7E8A99",
+    fontFamily: fonts.regular,
+    color: colors.neutral,
     marginBottom: 4,
   },
   contactValue: {
     fontSize: 16,
-    color: "#FFFFFF",
-    fontWeight: "500",
+    fontFamily: fonts.medium,
+    color: colors.onSurface,
   },
   chatButton: {
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#1E90FF",
-    borderRadius: 12,
+    backgroundColor: colors.primary,
+    borderRadius: radii.md,
     padding: 16,
     marginTop: 8,
     gap: 10,
   },
   chatButtonText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: fonts.semibold,
   },
   imageViewerContainer: {
     flex: 1,
@@ -504,12 +527,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   closeButton: {
+    minHeight: 48,
     position: "absolute",
     top: 50,
     right: 20,
     zIndex: 10,
     backgroundColor: "rgba(0, 0, 0, 0.5)",
-    borderRadius: 20,
+    borderRadius: radii.md,
     padding: 8,
   },
   fullImageContainer: {
@@ -530,8 +554,8 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   imageIndicatorText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: fonts.semibold,
   },
 });

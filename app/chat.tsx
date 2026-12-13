@@ -34,6 +34,7 @@ import { db } from "../constants/firebase";
 import { uploadToCloudflare } from "../constants/cloudflare";
 import { showAlert } from "../utils/dialog";
 import { buildChatId, getChatPreview } from "../utils/chat";
+import { colors, fonts, radii } from "../constants/theme";
 
 interface Message {
   id: string;
@@ -76,10 +77,12 @@ function AudioMessage({
   url,
   duration,
   width,
+  mine,
 }: {
   url: string;
   duration?: number;
   width: number;
+  mine?: boolean;
 }) {
   const [sound, setSound] = useState<Audio.Sound | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -133,20 +136,28 @@ function AudioMessage({
   const progress = totalDuration > 0 ? Math.min(1, position / totalDuration) : 0;
 
   return (
-    <TouchableOpacity
+    <TouchableOpacity accessibilityRole="button"
+      accessibilityLabel={playing ? "Pause voice message" : "Play voice message"}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       style={[styles.audioRow, { minWidth: Math.min(width * 0.45, 220) }]}
       onPress={togglePlay}
     >
       <Ionicons
         name={playing ? "pause-circle" : "play-circle"}
         size={36}
-        color="#FFFFFF"
+        color={mine ? colors.onPrimary : colors.secondary}
       />
       <View style={styles.audioInfo}>
-        <View style={styles.audioTrack}>
-          <View style={[styles.audioProgress, { width: `${progress * 100}%` }]} />
+        <View style={[styles.audioTrack, !mine && { backgroundColor: colors.border }]}>
+          <View
+            style={[
+              styles.audioProgress,
+              { width: `${progress * 100}%` },
+              !mine && { backgroundColor: colors.secondary },
+            ]}
+          />
         </View>
-        <Text style={styles.audioDuration}>
+        <Text style={[styles.audioDuration, !mine && { color: colors.neutral }]}>
           {formatDuration(playing ? position : totalDuration)}
         </Text>
       </View>
@@ -449,7 +460,7 @@ export default function ChatScreen() {
         {!isMe && <Text style={styles.senderName}>{item.senderName}</Text>}
 
         {item.imageUrl ? (
-          <TouchableOpacity onPress={() => setPreviewImage(item.imageUrl!)}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="View photo" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => setPreviewImage(item.imageUrl!)}>
             <Image
               source={{ uri: item.imageUrl }}
               style={[styles.chatImage, { width: imageSize, height: imageSize }]}
@@ -459,12 +470,16 @@ export default function ChatScreen() {
         ) : item.videoUrl ? (
           <VideoMessage url={item.videoUrl} width={width} />
         ) : item.audioUrl ? (
-          <AudioMessage url={item.audioUrl} duration={item.audioDuration} width={width} />
+          <AudioMessage url={item.audioUrl} duration={item.audioDuration} width={width} mine={isMe} />
         ) : (
-          <Text style={styles.messageText}>{item.text}</Text>
+          <Text style={[styles.messageText, isMe && { color: colors.onPrimary }]}>
+            {item.text}
+          </Text>
         )}
 
-        <Text style={styles.messageTime}>{formatTime(item.createdAt)}</Text>
+        <Text style={[styles.messageTime, isMe && { color: "rgba(255,255,255,0.7)" }]}>
+          {formatTime(item.createdAt)}
+        </Text>
       </View>
     );
   };
@@ -481,7 +496,7 @@ export default function ChatScreen() {
     return (
       <View style={styles.centered}>
         <Text style={styles.errorText}>Chat details are missing.</Text>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => router.back()} style={styles.backBtn}>
           <Text style={styles.backBtnText}>Go Back</Text>
         </TouchableOpacity>
       </View>
@@ -492,7 +507,7 @@ export default function ChatScreen() {
     return (
       <View style={styles.centered}>
         <Text style={styles.errorText}>This is your own post.</Text>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => router.back()} style={styles.backBtn}>
           <Text style={styles.backBtnText}>Go Back</Text>
         </TouchableOpacity>
       </View>
@@ -507,8 +522,8 @@ export default function ChatScreen() {
     >
       {/* Header */}
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 8 }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.headerBack}>
-          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => router.back()} style={styles.headerBack}>
+          <Ionicons name="arrow-back" size={24} color={colors.onSurface} />
         </TouchableOpacity>
         <View style={styles.headerInfo}>
           <Text style={styles.headerName} numberOfLines={1}>
@@ -523,7 +538,7 @@ export default function ChatScreen() {
       {/* Messages */}
       {loading ? (
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color="#1E90FF" />
+          <ActivityIndicator size="large" color={colors.secondary} />
         </View>
       ) : (
         <FlatList
@@ -537,7 +552,7 @@ export default function ChatScreen() {
           }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Ionicons name="chatbubbles-outline" size={48} color="#7E8A99" />
+              <Ionicons name="chatbubbles-outline" size={48} color={colors.neutral} />
               <Text style={styles.emptyText}>No messages yet. Say hello!</Text>
             </View>
           }
@@ -549,8 +564,8 @@ export default function ChatScreen() {
         <View style={styles.recordingBar}>
           <View style={styles.recordingDot} />
           <Text style={styles.recordingText}>Recording... tap mic to send</Text>
-          <TouchableOpacity onPress={cancelRecording}>
-            <Ionicons name="close-circle" size={24} color="#FF4444" />
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Remove attachment" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={cancelRecording}>
+            <Ionicons name="close-circle" size={24} color={colors.error} />
           </TouchableOpacity>
         </View>
       )}
@@ -558,21 +573,21 @@ export default function ChatScreen() {
       {/* Input Row */}
       <View style={[styles.inputRow, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         {/* Photo */}
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Attach photo" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={styles.iconBtn}
           onPress={pickAndSendPhoto}
           disabled={sending || isRecording}
         >
-          <Ionicons name="image-outline" size={24} color="#1E90FF" />
+          <Ionicons name="image-outline" size={24} color={colors.secondary} />
         </TouchableOpacity>
 
         {/* Video */}
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Attach video" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={styles.iconBtn}
           onPress={pickAndSendVideo}
           disabled={sending || isRecording}
         >
-          <Ionicons name="videocam-outline" size={24} color="#1E90FF" />
+          <Ionicons name="videocam-outline" size={24} color={colors.secondary} />
         </TouchableOpacity>
 
         <TextInput
@@ -580,7 +595,8 @@ export default function ChatScreen() {
           value={inputText}
           onChangeText={setInputText}
           placeholder="Type a message..."
-          placeholderTextColor="#7E8A99"
+          accessibilityLabel="Type a message..."
+          placeholderTextColor={colors.outline}
           multiline
           maxLength={500}
           editable={!isRecording}
@@ -588,30 +604,30 @@ export default function ChatScreen() {
 
         {/* Mic / Send */}
         {inputText.trim() ? (
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Send message" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={[styles.sendBtn, sending && styles.sendBtnDisabled]}
             onPress={sendTextMessage}
             disabled={sending}
           >
             {sending ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={colors.onPrimary} />
             ) : (
-              <Ionicons name="send" size={20} color="#FFFFFF" />
+              <Ionicons name="send" size={20} color={colors.onPrimary} />
             )}
           </TouchableOpacity>
         ) : (
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={isRecording ? "Send voice message" : "Record voice message"} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={[styles.sendBtn, isRecording && styles.sendBtnRecording]}
             onPress={isRecording ? stopAndSendRecording : startRecording}
             disabled={sending}
           >
             {sending ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={colors.onPrimary} />
             ) : (
               <Ionicons
                 name={isRecording ? "send" : "mic-outline"}
                 size={20}
-                color="#FFFFFF"
+                color={colors.onPrimary}
               />
             )}
           </TouchableOpacity>
@@ -626,11 +642,11 @@ export default function ChatScreen() {
         onRequestClose={() => setPreviewImage(null)}
       >
         <View style={styles.previewContainer}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close preview" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={[styles.previewClose, { top: Math.max(insets.top, 16) + 8 }]}
             onPress={() => setPreviewImage(null)}
           >
-            <Ionicons name="close" size={32} color="#FFFFFF" />
+            <Ionicons name="close" size={32} color={colors.onPrimary} />
           </TouchableOpacity>
           {previewImage && (
             <Image
@@ -646,10 +662,10 @@ export default function ChatScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#1A1D26" },
+  container: { flex: 1, backgroundColor: colors.background },
   centered: {
     flex: 1,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.background,
     justifyContent: "center",
     alignItems: "center",
     padding: 24,
@@ -657,15 +673,15 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#2D3340",
+    backgroundColor: colors.surface,
     paddingBottom: 16,
     paddingHorizontal: 16,
     gap: 12,
   },
   headerBack: { padding: 4 },
   headerInfo: { flex: 1 },
-  headerName: { color: "#FFFFFF", fontSize: 16, fontWeight: "bold" },
-  headerSub: { color: "#7E8A99", fontSize: 12, marginTop: 2 },
+  headerName: { color: colors.onSurface, fontFamily: fonts.bold, fontSize: 16, },
+  headerSub: { color: colors.neutral, fontFamily: fonts.regular, fontSize: 12, marginTop: 2 },
   messagesList: { padding: 16, gap: 8 },
   messageBubble: {
     maxWidth: "75%",
@@ -675,21 +691,21 @@ const styles = StyleSheet.create({
   },
   myBubble: {
     alignSelf: "flex-end",
-    backgroundColor: "#1E90FF",
+    backgroundColor: colors.primaryContainer,
     borderBottomRightRadius: 4,
   },
   theirBubble: {
     alignSelf: "flex-start",
-    backgroundColor: "#2D3340",
+    backgroundColor: colors.surface,
     borderBottomLeftRadius: 4,
   },
   senderName: {
-    color: "#A0AEC0",
+    color: colors.neutral,
     fontSize: 11,
-    fontWeight: "600",
+    fontFamily: fonts.semibold,
     marginBottom: 4,
   },
-  messageText: { color: "#FFFFFF", fontSize: 15, lineHeight: 20 },
+  messageText: { color: colors.onSurface, fontFamily: fonts.regular, fontSize: 15, lineHeight: 20 },
   chatImage: {
     borderRadius: 10,
   },
@@ -710,22 +726,23 @@ const styles = StyleSheet.create({
   },
   audioProgress: {
     height: 4,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.onPrimary,
     borderRadius: 2,
   },
-  audioDuration: { color: "rgba(255,255,255,0.7)", fontSize: 11 },
+  audioDuration: { color: "rgba(255,255,255,0.7)", fontFamily: fonts.regular, fontSize: 11 },
   messageTime: {
-    color: "rgba(255,255,255,0.5)",
+    color: colors.neutral,
     fontSize: 10,
+    fontFamily: fonts.regular,
     marginTop: 4,
     alignSelf: "flex-end",
   },
   emptyContainer: { alignItems: "center", paddingTop: 80, gap: 12 },
-  emptyText: { color: "#7E8A99", fontSize: 15 },
+  emptyText: { color: colors.neutral, fontFamily: fonts.regular, fontSize: 15 },
   recordingBar: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#2D3340",
+    backgroundColor: colors.surface,
     paddingHorizontal: 16,
     paddingVertical: 10,
     gap: 10,
@@ -734,14 +751,17 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: "#FF4444",
+    backgroundColor: colors.error,
   },
-  recordingText: { flex: 1, color: "#FFFFFF", fontSize: 14 },
+  recordingText: { flex: 1, color: colors.onSurface, fontFamily: fonts.regular, fontSize: 14 },
   inputRow: {
+    borderColor: colors.outlineVariant,
+    borderWidth: 1,
+    borderRadius: radii.md,
     flexDirection: "row",
     alignItems: "flex-end",
     padding: 10,
-    backgroundColor: "#2D3340",
+    backgroundColor: colors.inputFill,
     gap: 6,
   },
   iconBtn: {
@@ -751,34 +771,38 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   input: {
+    borderColor: colors.outlineVariant,
+    borderWidth: 1,
     flex: 1,
-    backgroundColor: "#1A1D26",
-    borderRadius: 22,
+    backgroundColor: colors.inputFill,
+    borderRadius: radii.md,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    color: "#FFFFFF",
+    color: colors.onSurface,
     fontSize: 15,
+    fontFamily: fonts.regular,
     maxHeight: 120,
   },
   sendBtn: {
-    backgroundColor: "#1E90FF",
+    backgroundColor: colors.primary,
     borderRadius: 22,
     width: 44,
     height: 44,
     justifyContent: "center",
     alignItems: "center",
   },
-  sendBtnDisabled: { backgroundColor: "#3A4255" },
-  sendBtnRecording: { backgroundColor: "#FF4444" },
-  errorText: { color: "#7E8A99", fontSize: 16, textAlign: "center" },
+  sendBtnDisabled: { backgroundColor: colors.outlineVariant },
+  sendBtnRecording: { backgroundColor: colors.error },
+  errorText: { color: colors.neutral, fontFamily: fonts.regular, fontSize: 16, textAlign: "center" },
   backBtn: {
+    minHeight: 48,
     marginTop: 16,
-    backgroundColor: "#1E90FF",
+    backgroundColor: colors.primary,
     paddingHorizontal: 24,
     paddingVertical: 10,
-    borderRadius: 20,
+    borderRadius: radii.md,
   },
-  backBtnText: { color: "#FFFFFF", fontWeight: "600" },
+  backBtnText: { color: colors.onPrimary, fontWeight: "600" },
   previewContainer: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.95)",

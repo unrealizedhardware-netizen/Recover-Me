@@ -10,6 +10,46 @@ export type UploadFolder =
   | "chat_videos"
   | "chat_audio";
 
+const MAX_UPLOAD_BYTES: Record<UploadFolder, number> = {
+  lost_items: 2_000_000,
+  found_items: 2_000_000,
+  profile_photos: 1_000_000,
+  chat_photos: 2_000_000,
+  chat_videos: 15_000_000,
+  chat_audio: 5_000_000,
+};
+
+function tooLargeMessage(folder: UploadFolder): string {
+  const mb = MAX_UPLOAD_BYTES[folder] / 1_000_000;
+  if (folder === "chat_videos") return `This video is too large. Videos can be up to ${mb} MB.`;
+  if (folder === "chat_audio") return `This voice message is too large. Keep it under ${mb} MB.`;
+  return `This photo is too large. Photos can be up to ${mb} MB.`;
+}
+
+// Uses XMLHttpRequest so the app can show real upload progress.
+function putWithProgress(
+  url: string,
+  body: Blob,
+  headers: Record<string, string>,
+  onProgress?: (fraction: number) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
+    };
+    xhr.onload = () =>
+      xhr.status >= 200 && xhr.status < 300
+        ? resolve()
+        : reject(new Error(`Upload failed with status ${xhr.status}`));
+    xhr.onerror = () =>
+      reject(new Error("Network error while uploading. Check your connection and try again."));
+    xhr.send(body as any);
+  });
+}
+
 const SIGNER_BASE_URL = (process.env.EXPO_PUBLIC_UPLOAD_SIGNER_URL || "").replace(
   /\/$/,
   "",
@@ -82,6 +122,18 @@ export async function uploadToCloudflare(
   uri: string,
   folder: UploadFolder,
   userId: string,
+  onProgress?: (fraction: number) => void,
+): Promise<string> {
+  const url = await uploadInner(uri, folder, userId, onProgress);
+  onProgress?.(1);
+  return url;
+}
+
+async function uploadInner(
+  uri: string,
+  folder: UploadFolder,
+  userId: string,
+  onProgress?: (fraction: number) => void,
 ): Promise<string> {
   if (!uri) {
     throw new Error("Missing file URI.");
@@ -103,13 +155,28 @@ export async function uploadToCloudflare(
             ? "image/jpeg"
             : "application/octet-stream";
 
+    let sourceUri = uri;
+    if (isImage && Platform.OS !== "web") {
+      const small = await ImageManipulator.manipulateAsync(
+        uri,
+        [{ resize: { width: 1200 } }],
+        { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG },
+      );
+      sourceUri = small.uri;
+    }
+    const fileRes = await fetch(sourceUri);
+    const blob = await fileRes.blob();
+    if (blob.size > MAX_UPLOAD_BYTES[folder]) {
+      throw new Error(tooLargeMessage(folder));
+    }
+
     const signRes = await fetch(`${SIGNER_BASE_URL}/sign-upload`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ folder, userId, contentType }),
+      body: JSON.stringify({ folder, userId, contentType, size: blob.size }),
     });
 
     const payload = await signRes.json().catch(() => ({}));
@@ -117,20 +184,12 @@ export async function uploadToCloudflare(
       throw new Error(payload?.message || "Failed to get signed upload URL.");
     }
 
-    const fileRes = await fetch(uri);
-    const blob = await fileRes.blob();
-    const putRes = await fetch(payload.uploadUrl, {
-      method: "PUT",
-      headers: {
-        "Content-Type": contentType,
-        ...(payload.headers || {}),
-      },
-      body: blob,
-    });
-
-    if (!putRes.ok) {
-      throw new Error(`Upload failed with status ${putRes.status}`);
-    }
+    await putWithProgress(
+      payload.uploadUrl,
+      blob,
+      { "Content-Type": contentType, ...(payload.headers || {}) },
+      onProgress,
+    );
 
     return payload.publicUrl as string;
   }
@@ -208,7 +267,7 @@ export async function deleteUserPhotos(userId: string): Promise<void> {
   }
   try {
     const token = await auth.currentUser.getIdToken();
-    await fetch(`${SIGNER_BASE_URL}/delete-user-prefix`, {
+    await fetch(`${SIGNER_BASE_URL}/delete-user-photos`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -218,5 +277,24 @@ export async function deleteUserPhotos(userId: string): Promise<void> {
     });
   } catch (err) {
     console.warn("Remote user photo cleanup skipped:", err);
+  }
+}
+
+export async function adminDeleteUser(userId: string): Promise<void> {
+  if (!SIGNER_BASE_URL || !auth?.currentUser || !userId) {
+    return;
+  }
+  const token = await auth.currentUser.getIdToken();
+  const res = await fetch(`${SIGNER_BASE_URL}/admin/delete-user`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ userId }),
+  });
+  if (!res.ok) {
+    const payload = await res.json().catch(() => ({}));
+    throw new Error(payload?.message || "Could not delete the user account.");
   }
 }

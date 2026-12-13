@@ -6,6 +6,8 @@ import {
     doc,
     onSnapshot,
     query,
+    serverTimestamp,
+    updateDoc,
     where,
 } from "firebase/firestore";
 import React, { useEffect, useState } from "react";
@@ -24,6 +26,7 @@ import { deleteFromCloudflare } from "../../constants/cloudflare";
 import { db } from "../../constants/firebase";
 import { useAuth } from "../../contexts/AuthContext";
 import { showAlert, showConfirm } from "../../utils/dialog";
+import { colors, fonts, radii } from "../../constants/theme";
 
 interface Item {
   id: string;
@@ -32,6 +35,7 @@ interface Item {
   location: string;
   imageUrls: string[];
   createdAt: any;
+  status?: string;
 }
 
 export default function MyListingsScreen() {
@@ -120,6 +124,26 @@ export default function MyListingsScreen() {
     }
   }, [searchQuery, lostItems, foundItems, activeTab]);
 
+  const markReturned = (item: Item) => {
+    showConfirm(
+      "Mark as returned",
+      `Was "${item.title}" returned? It will disappear from the public lists.`,
+      async () => {
+        try {
+          const collectionName = item.type === "lost" ? "lostItems" : "foundItems";
+          await updateDoc(doc(db, collectionName, item.id), {
+            status: "resolved",
+            updatedAt: serverTimestamp(),
+          });
+          showAlert("Done", "Marked as returned.");
+        } catch (error: any) {
+          showAlert("Error", error.message);
+        }
+      },
+      "Mark returned",
+    );
+  };
+
   const deleteItem = (
     itemId: string,
     type: "lost" | "found",
@@ -151,7 +175,7 @@ export default function MyListingsScreen() {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1E90FF" />
+        <ActivityIndicator size="large" color={colors.secondary} />
       </View>
     );
   }
@@ -167,14 +191,14 @@ export default function MyListingsScreen() {
 
       {/* Tab Switcher */}
       <View style={styles.tabContainer}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={[styles.tab, activeTab === "lost" && styles.activeTab]}
           onPress={() => setActiveTab("lost")}
         >
           <Ionicons
             name="search-outline"
             size={20}
-            color={activeTab === "lost" ? "#FFFFFF" : "#7E8A99"}
+            color={activeTab === "lost" ? colors.onPrimary : colors.neutral}
           />
           <Text
             style={[
@@ -186,14 +210,14 @@ export default function MyListingsScreen() {
           </Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={[styles.tab, activeTab === "found" && styles.activeTab]}
           onPress={() => setActiveTab("found")}
         >
           <Ionicons
             name="checkmark-circle-outline"
             size={20}
-            color={activeTab === "found" ? "#FFFFFF" : "#7E8A99"}
+            color={activeTab === "found" ? colors.onPrimary : colors.neutral}
           />
           <Text
             style={[
@@ -208,13 +232,13 @@ export default function MyListingsScreen() {
 
       {/* Add Button */}
       <View style={styles.addButtonContainer}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={styles.addButton}
           onPress={() =>
             router.push(activeTab === "lost" ? "/report-lost" : "/report-found")
           }
         >
-          <Ionicons name="add-circle-outline" size={20} color="#1E90FF" />
+          <Ionicons name="add-circle-outline" size={20} color={colors.secondary} />
           <Text style={styles.addButtonText}>
             Report {activeTab === "lost" ? "Lost" : "Found"} Item
           </Text>
@@ -226,13 +250,13 @@ export default function MyListingsScreen() {
         <Ionicons
           name="search"
           size={20}
-          color="#7E8A99"
+          color={colors.neutral}
           style={styles.searchIcon}
         />
         <TextInput
           style={styles.searchInput}
           placeholder={`Search ${activeTab} items...`}
-          placeholderTextColor="#7E8A99"
+          placeholderTextColor={colors.outline}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
@@ -250,23 +274,23 @@ export default function MyListingsScreen() {
               />
             ) : (
               <View style={[styles.itemImage, styles.placeholderImage]}>
-                <Ionicons name="image-outline" size={40} color="#7E8A99" />
+                <Ionicons name="image-outline" size={40} color={colors.neutral} />
               </View>
             )}
             <View style={styles.itemInfo}>
               <View style={styles.itemBadge}>
                 <Text style={styles.itemBadgeText}>
-                  {item.type.toUpperCase()}
+                  {item.status === "resolved" ? "RETURNED" : item.type.toUpperCase()}
                 </Text>
               </View>
               <Text style={styles.itemTitle}>{item.title}</Text>
               <Text style={styles.itemLocation}>
-                <Ionicons name="location-outline" size={12} color="#7E8A99" />{" "}
+                <Ionicons name="location-outline" size={12} color={colors.neutral} />{" "}
                 {item.location}
               </Text>
             </View>
             <View style={styles.itemActions}>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 style={styles.viewButton}
                 onPress={() =>
                   router.push({
@@ -275,16 +299,28 @@ export default function MyListingsScreen() {
                   })
                 }
               >
-                <Ionicons name="eye-outline" size={20} color="#1E90FF" />
+                <Ionicons name="eye-outline" size={20} color={colors.secondary} />
                 <Text style={styles.viewButtonText}>View</Text>
               </TouchableOpacity>
-              <TouchableOpacity
+              {item.status !== "resolved" && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={`Mark ${item.title} as returned`}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  style={styles.returnButton}
+                  onPress={() => markReturned(item)}
+                >
+                  <Ionicons name="checkmark-circle-outline" size={20} color={colors.onSecondaryContainer} />
+                  <Text style={styles.returnButtonText}>Returned</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 style={styles.deleteButton}
                 onPress={() =>
                   deleteItem(item.id, item.type, item.title, item.imageUrls)
                 }
               >
-                <Ionicons name="trash-outline" size={20} color="#FF4444" />
+                <Ionicons name="trash-outline" size={20} color={colors.error} />
                 <Text style={styles.deleteButtonText}>Delete</Text>
               </TouchableOpacity>
             </View>
@@ -294,9 +330,9 @@ export default function MyListingsScreen() {
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Ionicons name="list-outline" size={80} color="#7E8A99" />
+            <Ionicons name="list-outline" size={80} color={colors.neutral} />
             <Text style={styles.emptyText}>No {activeTab} items yet</Text>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               style={styles.emptyAddButton}
               onPress={() =>
                 router.push(
@@ -318,11 +354,11 @@ export default function MyListingsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.background,
   },
   loadingContainer: {
     flex: 1,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.background,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -333,19 +369,20 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 24,
-    fontWeight: "bold",
-    color: "#FFFFFF",
+    fontFamily: fonts.bold,
+    color: colors.onSurface,
   },
   headerSubtitle: {
     fontSize: 14,
-    color: "#7E8A99",
+    fontFamily: fonts.regular,
+    color: colors.neutral,
     marginTop: 4,
   },
   tabContainer: {
     flexDirection: "row",
     marginHorizontal: 20,
     marginBottom: 16,
-    backgroundColor: "#2D3340",
+    backgroundColor: colors.surfaceContainer,
     borderRadius: 12,
     padding: 4,
   },
@@ -358,43 +395,46 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   activeTab: {
-    backgroundColor: "#1E90FF",
+    backgroundColor: colors.primary,
   },
   tabText: {
     fontSize: 14,
-    fontWeight: "600",
-    color: "#7E8A99",
+    fontFamily: fonts.semibold,
+    color: colors.neutral,
     marginLeft: 6,
   },
   activeTabText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
   },
   addButtonContainer: {
     paddingHorizontal: 20,
     marginBottom: 12,
   },
   addButton: {
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
     padding: 14,
     borderWidth: 2,
-    borderColor: "#1E90FF",
+    borderColor: colors.secondary,
     borderStyle: "dashed",
   },
   addButtonText: {
     fontSize: 14,
-    fontWeight: "600",
-    color: "#1E90FF",
+    fontFamily: fonts.semibold,
+    color: colors.secondary,
     marginLeft: 8,
   },
   searchContainer: {
+    borderColor: colors.outlineVariant,
+    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    backgroundColor: colors.inputFill,
+    borderRadius: radii.md,
     marginHorizontal: 20,
     marginBottom: 16,
     paddingHorizontal: 16,
@@ -405,16 +445,19 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     padding: 14,
-    color: "#FFFFFF",
+    color: colors.onSurface,
     fontSize: 16,
+    fontFamily: fonts.regular,
   },
   listContent: {
     paddingHorizontal: 20,
     paddingBottom: 100,
   },
   itemCard: {
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    borderColor: colors.border,
+    borderWidth: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
     padding: 16,
     marginBottom: 12,
   },
@@ -423,7 +466,7 @@ const styles = StyleSheet.create({
     height: 150,
     borderRadius: 8,
     marginBottom: 12,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.surfaceLow,
   },
   placeholderImage: {
     justifyContent: "center",
@@ -434,7 +477,7 @@ const styles = StyleSheet.create({
   },
   itemBadge: {
     alignSelf: "flex-start",
-    backgroundColor: "#1E90FF",
+    backgroundColor: colors.secondary,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 4,
@@ -442,52 +485,72 @@ const styles = StyleSheet.create({
   },
   itemBadgeText: {
     fontSize: 10,
-    fontWeight: "bold",
-    color: "#FFFFFF",
+    fontFamily: fonts.bold,
+    color: colors.onPrimary,
   },
   itemTitle: {
     fontSize: 16,
-    fontWeight: "bold",
-    color: "#FFFFFF",
+    fontFamily: fonts.bold,
+    color: colors.onSurface,
     marginBottom: 4,
   },
   itemLocation: {
     fontSize: 14,
-    color: "#7E8A99",
+    fontFamily: fonts.regular,
+    color: colors.neutral,
   },
   itemActions: {
     flexDirection: "row",
     justifyContent: "space-between",
   },
   viewButton: {
+    minHeight: 48,
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#1A1D26",
-    borderRadius: 8,
+    backgroundColor: colors.surfaceLow,
+    borderRadius: radii.md,
     padding: 12,
     marginRight: 8,
   },
-  viewButtonText: {
-    color: "#1E90FF",
-    fontSize: 14,
-    fontWeight: "600",
-    marginLeft: 4,
-  },
-  deleteButton: {
+  returnButton: {
+    minHeight: 48,
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#1A1D26",
-    borderRadius: 8,
+    gap: 4,
+    backgroundColor: colors.secondaryContainer,
+    borderRadius: radii.md,
+    padding: 12,
+    marginRight: 8,
+  },
+  returnButtonText: {
+    color: colors.onSecondaryContainer,
+    fontSize: 14,
+    fontFamily: fonts.semibold,
+  },
+  viewButtonText: {
+    color: colors.secondary,
+    fontSize: 14,
+    fontFamily: fonts.semibold,
+    marginLeft: 4,
+  },
+  deleteButton: {
+    minHeight: 48,
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surfaceLow,
+    borderRadius: radii.md,
     padding: 12,
   },
   deleteButtonText: {
-    color: "#FF4444",
+    color: colors.error,
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: fonts.semibold,
     marginLeft: 4,
   },
   emptyContainer: {
@@ -496,20 +559,22 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     textAlign: "center",
-    color: "#7E8A99",
+    color: colors.neutral,
     fontSize: 16,
+    fontFamily: fonts.regular,
     marginTop: 16,
     marginBottom: 24,
   },
   emptyAddButton: {
-    backgroundColor: "#1E90FF",
-    borderRadius: 12,
+    minHeight: 48,
+    backgroundColor: colors.primary,
+    borderRadius: radii.md,
     paddingHorizontal: 24,
     paddingVertical: 12,
   },
   emptyAddButtonText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontSize: 16,
-    fontWeight: "bold",
+    fontFamily: fonts.bold,
   },
 });

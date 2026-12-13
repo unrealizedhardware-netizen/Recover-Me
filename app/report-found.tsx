@@ -16,11 +16,13 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import SafeAreaScreen from "../components/SafeAreaScreen";
+import FormSection from "../components/FormSection";
 import { uploadToCloudflare } from "../constants/cloudflare";
 import { db } from "../constants/firebase";
 import { useAuth } from "../contexts/AuthContext";
 import { showAlert } from "../utils/dialog";
 import { validateReportForm } from "../utils/validation";
+import { colors, fonts, radii } from "../constants/theme";
 
 export default function ReportFoundScreen() {
   const insets = useSafeAreaInsets();
@@ -30,6 +32,7 @@ export default function ReportFoundScreen() {
   const [contactPhone, setContactPhone] = useState("");
   const [imageUris, setImageUris] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const { user } = useAuth();
   const router = useRouter();
 
@@ -126,8 +129,13 @@ export default function ReportFoundScreen() {
 
     setLoading(true);
     try {
-      const uploadPromises = imageUris.map((uri) =>
-        uploadToCloudflare(uri, "found_items", user.uid),
+      const progress = imageUris.map(() => 0);
+      setUploadProgress(0);
+      const uploadPromises = imageUris.map((uri, i) =>
+        uploadToCloudflare(uri, "found_items", user.uid, (fraction) => {
+          progress[i] = fraction;
+          setUploadProgress(progress.reduce((a, b) => a + b, 0) / progress.length);
+        }),
       );
       const imageUrls = await Promise.all(uploadPromises);
 
@@ -170,22 +178,29 @@ export default function ReportFoundScreen() {
           ]}
           keyboardShouldPersistTaps="handled"
         >
+          <FormSection number={1} title="Item details" hint="Describe what you found.">
           <Text style={styles.label}>Item Description *</Text>
           <TextInput
             style={[styles.input, styles.textArea]}
             placeholder="Describe the item you found..."
-            placeholderTextColor="#7E8A99"
+            accessibilityLabel="Describe the item you found..."
+            placeholderTextColor={colors.outline}
             value={itemDescription}
             onChangeText={setItemDescription}
             multiline
             numberOfLines={4}
           />
 
+          </FormSection>
+
+          <FormSection number={2} title="Where and when">
+
           <Text style={styles.label}>Location Found *</Text>
           <TextInput
             style={styles.input}
             placeholder="Where did you find it?"
-            placeholderTextColor="#7E8A99"
+            accessibilityLabel="Where did you find it?"
+            placeholderTextColor={colors.outline}
             value={locationFound}
             onChangeText={setLocationFound}
           />
@@ -194,7 +209,8 @@ export default function ReportFoundScreen() {
           <TextInput
             style={styles.input}
             placeholder="DD-MM-YYYY"
-            placeholderTextColor="#7E8A99"
+            accessibilityLabel="DD-MM-YYYY"
+            placeholderTextColor={colors.outline}
             value={dateFound}
             onChangeText={(text) => setDateFound(formatDate(text))}
             keyboardType="numeric"
@@ -205,19 +221,24 @@ export default function ReportFoundScreen() {
           <TextInput
             style={styles.input}
             placeholder="03xx-xxxxxxx"
-            placeholderTextColor="#7E8A99"
+            accessibilityLabel="03xx-xxxxxxx"
+            placeholderTextColor={colors.outline}
             value={contactPhone}
             onChangeText={(text) => setContactPhone(formatPhone(text))}
             keyboardType="phone-pad"
             maxLength={12}
           />
 
+          </FormSection>
+
+          <FormSection number={3} title="Photos" hint="Add 2 or 3 clear photos.">
+
           <Text style={styles.label}>Photos * (Minimum 2, Maximum 3)</Text>
           <View style={styles.imagesContainer}>
             {imageUris.map((uri, index) => (
               <View key={index} style={styles.imageWrapper}>
                 <Image source={{ uri }} style={styles.previewImage} />
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   style={styles.removeButton}
                   onPress={() => removeImage(index)}
                 >
@@ -227,7 +248,7 @@ export default function ReportFoundScreen() {
             ))}
           </View>
 
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={styles.imageButton}
             onPress={pickImages}
             disabled={imageUris.length >= 3}
@@ -239,17 +260,34 @@ export default function ReportFoundScreen() {
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
+          </FormSection>
+
+          <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={styles.submitButton}
             onPress={handleSubmit}
             disabled={loading}
           >
             {loading ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <View style={styles.submitRow}>
+                <ActivityIndicator color={colors.onPrimary} />
+                <Text style={styles.submitButtonText}>
+                  Uploading {Math.round(uploadProgress * 100)}%
+                </Text>
+              </View>
             ) : (
               <Text style={styles.submitButtonText}>Submit Report</Text>
             )}
           </TouchableOpacity>
+          {loading && (
+            <View
+              style={styles.progressTrack}
+              accessibilityRole="progressbar"
+              accessibilityLabel="Upload progress"
+              accessibilityValue={{ min: 0, max: 100, now: Math.round(uploadProgress * 100) }}
+            >
+              <View style={[styles.progressFill, { width: `${Math.round(uploadProgress * 100)}%` }]} />
+            </View>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaScreen>
@@ -259,7 +297,7 @@ export default function ReportFoundScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.background,
   },
   content: {
     flex: 1,
@@ -268,17 +306,20 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 14,
-    fontWeight: "600",
-    color: "#FFFFFF",
+    fontFamily: fonts.semibold,
+    color: colors.onSurface,
     marginBottom: 8,
     marginTop: 16,
   },
   input: {
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    borderColor: colors.outlineVariant,
+    borderWidth: 1,
+    backgroundColor: colors.inputFill,
+    borderRadius: radii.md,
     padding: 16,
-    color: "#FFFFFF",
+    color: colors.onSurface,
     fontSize: 16,
+    fontFamily: fonts.regular,
   },
   textArea: {
     height: 120,
@@ -303,7 +344,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: -8,
     right: -8,
-    backgroundColor: "#FF4444",
+    backgroundColor: colors.error,
     borderRadius: 12,
     width: 24,
     height: 24,
@@ -311,38 +352,56 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   removeButtonText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontSize: 14,
-    fontWeight: "bold",
+    fontFamily: fonts.bold,
   },
   imageButton: {
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    minHeight: 48,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
     padding: 16,
     alignItems: "center",
     marginTop: 16,
     borderWidth: 2,
-    borderColor: "#1E90FF",
+    borderColor: colors.secondary,
     borderStyle: "dashed",
   },
   imageButtonText: {
-    color: "#1E90FF",
+    color: colors.secondary,
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: fonts.semibold,
   },
   scrollContent: {
     paddingBottom: 80,
   },
   submitButton: {
-    backgroundColor: "#1E90FF",
-    borderRadius: 12,
+    minHeight: 48,
+    backgroundColor: colors.primary,
+    borderRadius: radii.md,
     padding: 18,
     alignItems: "center",
     marginTop: 24,
   },
+  submitRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.border,
+    marginTop: 12,
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: 6,
+    backgroundColor: colors.secondary,
+  },
   submitButtonText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontSize: 16,
-    fontWeight: "bold",
+    fontFamily: fonts.bold,
   },
 });

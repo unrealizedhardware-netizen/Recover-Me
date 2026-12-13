@@ -30,3 +30,6 @@ GoogleService-Info.plist
 .DS_Store
 Thumbs.db
 
+
+# Firebase settings now come from .env
+firebase-applet-config.json

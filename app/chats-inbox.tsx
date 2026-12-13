@@ -19,6 +19,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { db } from "../constants/firebase";
 import { useAuth } from "../contexts/AuthContext";
+import { colors, fonts } from "../constants/theme";
 
 interface ChatPreview {
   id: string;
@@ -107,7 +108,7 @@ export default function ChatsInboxScreen() {
   };
 
   const renderChat = ({ item }: { item: ChatPreview }) => (
-    <TouchableOpacity style={styles.chatRow} onPress={() => openChat(item)}>
+    <TouchableOpacity accessibilityRole="button" style={styles.chatRow} onPress={() => openChat(item)}>
       <View style={styles.avatar}>
         <Text style={styles.avatarText}>
           {getOtherPersonName(item).charAt(0).toUpperCase()}
@@ -129,22 +130,22 @@ export default function ChatsInboxScreen() {
           </Text>
         )}
       </View>
-      <Ionicons name="chevron-forward" size={18} color="#7E8A99" />
+      <Ionicons name="chevron-forward" size={18} color={colors.neutral} />
     </TouchableOpacity>
   );
 
   return (
     <View style={styles.container}>
       <View style={[styles.header, { paddingTop: Math.max(insets.top + 12, 20) }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => router.back()} style={styles.backBtn}>
+          <Ionicons name="arrow-back" size={24} color={colors.onSurface} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>My Chats</Text>
       </View>
 
       {loading ? (
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color="#1E90FF" />
+          <ActivityIndicator size="large" color={colors.secondary} />
         </View>
       ) : (
         <FlatList
@@ -154,7 +155,7 @@ export default function ChatsInboxScreen() {
           contentContainerStyle={chats.length === 0 && styles.centered}
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Ionicons name="chatbubbles-outline" size={56} color="#7E8A99" />
+              <Ionicons name="chatbubbles-outline" size={56} color={colors.neutral} />
               <Text style={styles.emptyText}>No conversations yet</Text>
               <Text style={styles.emptySubText}>
                 {"When someone messages you about your post, it'll appear here."}
@@ -170,12 +171,12 @@ export default function ChatsInboxScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.background,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#2D3340",
+    backgroundColor: colors.surface,
     paddingBottom: 16,
     paddingHorizontal: 16,
     gap: 12,
@@ -184,9 +185,9 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   headerTitle: {
-    color: "#FFFFFF",
+    color: colors.onSurface,
     fontSize: 18,
-    fontWeight: "bold",
+    fontFamily: fonts.bold,
   },
   centered: {
     flex: 1,
@@ -198,21 +199,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#2D3340",
+    borderBottomColor: colors.border,
     gap: 12,
   },
   avatar: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#1E90FF",
+    backgroundColor: colors.primaryContainer,
     justifyContent: "center",
     alignItems: "center",
   },
   avatarText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontSize: 20,
-    fontWeight: "bold",
+    fontFamily: fonts.bold,
   },
   chatInfo: {
     flex: 1,
@@ -224,22 +225,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   chatName: {
-    color: "#FFFFFF",
+    color: colors.onSurface,
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: fonts.semibold,
     flex: 1,
   },
   chatTime: {
-    color: "#7E8A99",
+    color: colors.neutral,
     fontSize: 12,
+    fontFamily: fonts.regular,
   },
   chatItemTitle: {
-    color: "#1E90FF",
+    color: colors.secondary,
     fontSize: 12,
+    fontFamily: fonts.regular,
   },
   chatLastMessage: {
-    color: "#7E8A99",
+    color: colors.neutral,
     fontSize: 13,
+    fontFamily: fonts.regular,
   },
   emptyContainer: {
     alignItems: "center",
@@ -247,13 +251,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 40,
   },
   emptyText: {
-    color: "#FFFFFF",
+    color: colors.onSurface,
     fontSize: 18,
-    fontWeight: "bold",
+    fontFamily: fonts.bold,
   },
   emptySubText: {
-    color: "#7E8A99",
+    color: colors.neutral,
     fontSize: 14,
+    fontFamily: fonts.regular,
     textAlign: "center",
     lineHeight: 20,
   },

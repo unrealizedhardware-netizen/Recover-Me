@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { ActivityIndicator, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, fonts, radii } from "../../constants/theme";
 
 export default function AdminLayout() {
   const { user, loading, isAdmin } = useAuth();
@@ -14,8 +15,8 @@ export default function AdminLayout() {
 
   if (loading) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#1A1D26' }}>
-        <ActivityIndicator size="large" color="#1E90FF" />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
+        <ActivityIndicator size="large" color={colors.secondary} />
       </View>
     );
   }
@@ -29,25 +30,24 @@ export default function AdminLayout() {
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: '#1A1D26',
+          backgroundColor: colors.surface,
           borderTopWidth: 1,
-          borderTopColor: '#2D3340',
+          borderTopColor: colors.border,
           // ✅ FIX #1: Respect device safe area bottom inset (notch/home bar)
-          height: 60 + insets.bottom,
-          paddingBottom: insets.bottom,
+          height: 84 + insets.bottom,
+          paddingBottom: insets.bottom + 8,
           paddingTop: 8,
           paddingHorizontal: 0,
         },
-        tabBarActiveTintColor: '#1E90FF',
-        tabBarInactiveTintColor: '#7E8A99',
+        tabBarActiveTintColor: colors.onSecondaryContainer,
+        tabBarInactiveTintColor: colors.neutral,
+        tabBarActiveBackgroundColor: colors.secondaryContainer,
+        tabBarItemStyle: { borderRadius: radii.xl, marginHorizontal: 16, height: 66, paddingVertical: 4, justifyContent: "center" },
         tabBarLabelStyle: {
           fontSize: 12,
           fontWeight: '600',
         },
         // ✅ FIX #1: Prevent content from being hidden behind the tab bar
-        sceneStyle: {
-          paddingBottom: insets.bottom,
-        },
       }}>
       <Tabs.Screen
         name="users"

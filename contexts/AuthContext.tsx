@@ -200,7 +200,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (error.code === "auth/email-already-in-use") {
         throw new Error("This email is already registered. Please log in instead.");
       } else if (error.code === "auth/weak-password") {
-        throw new Error("Password should be at least 6 characters.");
+        throw new Error("Password is too weak. Use at least 8 characters.");
       } else if (error.code === "auth/invalid-email") {
         throw new Error("Invalid email address.");
       } else {
@@ -375,7 +375,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const messageRefs: DocumentReference[] = [];
       for (const chatDoc of chatsSnapshot.docs) {
-        const msgsSnap = await getDocs(collection(db, "chats", chatDoc.id, "messages"));
+        const msgsSnap = await getDocs(
+          query(
+            collection(db, "chats", chatDoc.id, "messages"),
+            where("senderId", "==", uid),
+          ),
+        );
         msgsSnap.docs.forEach((m) => messageRefs.push(m.ref));
       }
       await commitDeletesInChunks(messageRefs);
@@ -392,7 +397,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (Array.isArray(urls)) mediaToDelete.push(...urls);
         topRefs.push(d.ref);
       });
-      chatsSnapshot.docs.forEach((d) => topRefs.push(d.ref));
       topRefs.push(doc(db, "users", uid));
 
       await commitDeletesInChunks(topRefs);

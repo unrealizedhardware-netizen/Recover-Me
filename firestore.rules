@@ -28,8 +28,14 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (request.auth.token.email == 'unrealizedhardware@gmail.com' && request.auth.token.email_verified == true)
+        request.auth.token.email == 'unrealizedhardware@gmail.com'
       );
+    }
+
+    function itemOwnerId(itemId) {
+      return exists(/databases/$(database)/documents/lostItems/$(itemId))
+        ? get(/databases/$(database)/documents/lostItems/$(itemId)).data.userId
+        : get(/databases/$(database)/documents/foundItems/$(itemId)).data.userId;
     }
 
     function isOwner(userId) {
@@ -230,8 +236,8 @@ service cloud.firestore {
     }
 
     match /lostItems/{itemId} {
-      allow get: if isValidId(itemId) && isSignedIn() && (existing().status == 'active' || isOwner(existing().userId) || isAdmin());
-      allow list: if isSignedIn() && (resource.data.status == 'active' || resource.data.userId == request.auth.uid || isAdmin());
+      allow get: if isValidId(itemId) && (isVerifiedUser() || isAdmin()) && (existing().status == 'active' || isOwner(existing().userId) || isAdmin());
+      allow list: if (isVerifiedUser() || isAdmin()) && (resource.data.status == 'active' || resource.data.userId == request.auth.uid || isAdmin());
       allow create: if isValidId(itemId)
         && (isVerifiedUser() || isAdmin())
         && isValidLostItem(incoming())
@@ -253,8 +259,8 @@ service cloud.firestore {
     }
 
     match /foundItems/{itemId} {
-      allow get: if isValidId(itemId) && isSignedIn() && (existing().status == 'active' || isOwner(existing().userId) || isAdmin());
-      allow list: if isSignedIn() && (resource.data.status == 'active' || resource.data.userId == request.auth.uid || isAdmin());
+      allow get: if isValidId(itemId) && (isVerifiedUser() || isAdmin()) && (existing().status == 'active' || isOwner(existing().userId) || isAdmin());
+      allow list: if (isVerifiedUser() || isAdmin()) && (resource.data.status == 'active' || resource.data.userId == request.auth.uid || isAdmin());
       allow create: if isValidId(itemId)
         && (isVerifiedUser() || isAdmin())
         && isValidFoundItem(incoming())
@@ -285,7 +291,8 @@ service cloud.firestore {
         && (
           exists(/databases/$(database)/documents/lostItems/$(incoming().itemId)) ||
           exists(/databases/$(database)/documents/foundItems/$(incoming().itemId))
-        );
+        )
+        && itemOwnerId(incoming().itemId) in incoming().participants;
       allow update: if isValidId(chatId)
         && (isVerifiedUser() || isAdmin())
         && request.auth.uid in existing().participants
@@ -307,7 +314,7 @@ service cloud.firestore {
           && incoming().senderId == request.auth.uid;
         allow update: if false;
         allow delete: if isValidId(chatId) && isValidId(messageId) && isSignedIn()
-          && (isAdmin() || request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants);
+          && (isAdmin() || resource.data.senderId == request.auth.uid);
       }
     }
   }

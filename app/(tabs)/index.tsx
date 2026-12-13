@@ -21,6 +21,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { db } from "../../constants/firebase";
 import { useAuth } from "../../contexts/AuthContext";
+import { colors, fonts, radii } from "../../constants/theme";
+import ItemCard from "../../components/ItemCard";
 
 interface Item {
   id: string;
@@ -140,7 +142,7 @@ export default function HomeScreen() {
   if (authLoading || loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1E90FF" />
+        <ActivityIndicator size="large" color={colors.secondary} />
       </View>
     );
   }
@@ -156,13 +158,14 @@ export default function HomeScreen() {
         <Ionicons
           name="search"
           size={20}
-          color="#7E8A99"
+          color={colors.neutral}
           style={styles.searchIcon}
         />
         <TextInput
           style={styles.searchInput}
           placeholder="Search items..."
-          placeholderTextColor="#7E8A99"
+          accessibilityLabel="Search items..."
+          placeholderTextColor={colors.outline}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
@@ -174,49 +177,20 @@ export default function HomeScreen() {
 
       <FlatList
         data={filteredItems}
-        numColumns={2}
         renderItem={({ item }) => (
-          <TouchableOpacity
-            style={styles.itemCard}
+          <ItemCard
+            title={item.title}
+            location={item.location}
+            imageUrl={item.imageUrls[0]}
+            badgeLabel={item.type === "lost" ? "Lost" : "Found"}
+            badgeColor={item.type === "lost" ? colors.error : colors.secondary}
             onPress={() =>
               router.push({
                 pathname: "/item-details",
                 params: { itemId: item.id, type: item.type },
               })
             }
-          >
-            {item.imageUrls[0] ? (
-              <Image
-                source={{ uri: item.imageUrls[0] }}
-                style={styles.itemImage}
-              />
-            ) : (
-              <View style={[styles.itemImage, styles.placeholderImage]}>
-                <Ionicons name="image-outline" size={40} color="#7E8A99" />
-              </View>
-            )}
-            <View style={styles.itemInfo}>
-              <View
-                style={[
-                  styles.itemBadge,
-                  item.type === "lost"
-                    ? styles.lostBadge
-                    : styles.foundBadge,
-                ]}
-              >
-                <Text style={styles.itemBadgeText}>
-                  {item.type.toUpperCase()}
-                </Text>
-              </View>
-              <Text style={styles.itemTitle} numberOfLines={1}>
-                {item.title}
-              </Text>
-              <Text style={styles.itemLocation} numberOfLines={1}>
-                <Ionicons name="location-outline" size={12} color="#7E8A99" />{" "}
-                {item.location}
-              </Text>
-            </View>
-          </TouchableOpacity>
+          />
         )}
         keyExtractor={(item) => `${item.type}-${item.id}`}
         contentContainerStyle={styles.listContent}
@@ -233,11 +207,11 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.background,
   },
   loadingContainer: {
     flex: 1,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.background,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -247,20 +221,24 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   headerTitle: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#FFFFFF",
+    fontSize: 26,
+    lineHeight: 32,
+    fontFamily: fonts.bold,
+    color: colors.onSurface,
   },
   headerSubtitle: {
     fontSize: 13,
-    color: "#7E8A99",
+    fontFamily: fonts.regular,
+    color: colors.neutral,
     marginTop: 2,
   },
   searchContainer: {
+    borderColor: colors.outlineVariant,
+    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    backgroundColor: colors.inputFill,
+    borderRadius: radii.md,
     marginHorizontal: 20,
     marginBottom: 20,
     paddingHorizontal: 16,
@@ -271,69 +249,27 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     padding: 14,
-    color: "#FFFFFF",
+    color: colors.onSurface,
     fontSize: 16,
+    fontFamily: fonts.regular,
   },
   sectionTitle: {
     fontSize: 18,
-    fontWeight: "bold",
-    color: "#FFFFFF",
+    fontFamily: fonts.bold,
+    color: colors.onSurface,
     marginLeft: 20,
     marginBottom: 16,
   },
   listContent: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 20,
+    paddingTop: 4,
     paddingBottom: 100,
-  },
-  itemCard: {
-    width: "50%",
-    padding: 8,
-  },
-  itemImage: {
-    width: "100%",
-    height: 150,
-    borderRadius: 12,
-    backgroundColor: "#2D3340",
-  },
-  placeholderImage: {
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  itemInfo: {
-    marginTop: 8,
-  },
-  itemBadge: {
-    alignSelf: "flex-start",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    marginBottom: 4,
-  },
-  lostBadge: {
-    backgroundColor: "#FF6B35",
-  },
-  foundBadge: {
-    backgroundColor: "#22C55E",
-  },
-  itemBadgeText: {
-    fontSize: 9,
-    fontWeight: "bold",
-    color: "#FFFFFF",
-  },
-  itemTitle: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "#FFFFFF",
-    marginBottom: 4,
-  },
-  itemLocation: {
-    fontSize: 12,
-    color: "#7E8A99",
   },
   emptyText: {
     textAlign: "center",
-    color: "#7E8A99",
+    color: colors.neutral,
     fontSize: 16,
+    fontFamily: fonts.regular,
     marginTop: 40,
     width: "100%",
   },

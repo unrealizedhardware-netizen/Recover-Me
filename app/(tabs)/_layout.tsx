@@ -3,6 +3,7 @@ import { Redirect, Tabs } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../../contexts/AuthContext";
+import { colors, fonts, radii } from "../../constants/theme";
 
 export default function TabsLayout() {
   const { user, loading, isAdmin } = useAuth();
@@ -15,10 +16,10 @@ export default function TabsLayout() {
           flex: 1,
           justifyContent: "center",
           alignItems: "center",
-          backgroundColor: "#1A1D26",
+          backgroundColor: colors.background,
         }}
       >
-        <ActivityIndicator size="large" color="#1E90FF" />
+        <ActivityIndicator size="large" color={colors.secondary} />
       </View>
     );
   }
@@ -36,22 +37,22 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: "#1A1D26",
+          backgroundColor: colors.surface,
           borderTopWidth: 1,
-          borderTopColor: "#2D3340",
-          height: 60 + insets.bottom,
-          paddingBottom: insets.bottom,
+          borderTopColor: colors.border,
+          height: 84 + insets.bottom,
+          paddingBottom: insets.bottom + 8,
           paddingTop: 8,
           paddingHorizontal: 0,
         },
-        tabBarActiveTintColor: "#1E90FF",
-        tabBarInactiveTintColor: "#7E8A99",
+        tabBarActiveTintColor: colors.onSecondaryContainer,
+        tabBarInactiveTintColor: colors.neutral,
+        tabBarActiveBackgroundColor: colors.secondaryContainer,
+        tabBarItemStyle: { borderRadius: radii.xl, marginHorizontal: 2, height: 66, paddingVertical: 4, justifyContent: "center" },
         tabBarLabelStyle: {
           fontSize: 11,
-          fontWeight: "600",
-        },
-        sceneStyle: {
-          paddingBottom: insets.bottom,
+          lineHeight: 14,
+          fontFamily: fonts.semibold,
         },
       }}
     >
@@ -67,7 +68,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="lost"
         options={{
-          title: "Lost Items",
+          title: "Lost",
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="search-outline" size={size} color={color} />
           ),
@@ -76,7 +77,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="found"
         options={{
-          title: "Found Items",
+          title: "Found",
           tabBarIcon: ({ color, size }) => (
             <Ionicons
               name="checkmark-circle-outline"
@@ -89,7 +90,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="listings"
         options={{
-          title: "My Listings",
+          title: "Listings",
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="list-outline" size={size} color={color} />
           ),

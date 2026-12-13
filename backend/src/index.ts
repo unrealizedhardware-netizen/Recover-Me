@@ -26,6 +26,44 @@ const ALLOWED_FOLDERS: UploadFolder[] = [
   "chat_audio",
 ];
 
+const MAX_BYTES: Record<UploadFolder, number> = {
+  lost_items: 2_000_000,
+  found_items: 2_000_000,
+  profile_photos: 1_000_000,
+  chat_photos: 2_000_000,
+  chat_videos: 15_000_000,
+  chat_audio: 5_000_000,
+};
+
+const ALLOWED_TYPES: Record<UploadFolder, Record<string, string>> = {
+  lost_items: { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" },
+  found_items: { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" },
+  profile_photos: { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" },
+  chat_photos: { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" },
+  chat_videos: { "video/mp4": "mp4" },
+  chat_audio: { "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/aac": "aac" },
+};
+
+class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const hits = new Map<string, number[]>();
+function rateLimit(uid: string, max = 40, windowMs = 60_000): void {
+  const now = Date.now();
+  const recent = (hits.get(uid) || []).filter((t) => now - t < windowMs);
+  if (recent.length >= max) {
+    throw new HttpError(429, "Too many requests. Please wait a minute.");
+  }
+  recent.push(now);
+  hits.set(uid, recent);
+}
+
 const {
   PORT = "8787",
   R2_ACCOUNT_ID = "",
@@ -119,10 +157,15 @@ async function requireAuth(
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
 
   if (!token) {
-    throw new Error("Missing Bearer token.");
+    throw new HttpError(401, "Missing Bearer token.");
   }
 
-  const decoded = await admin.auth().verifyIdToken(token);
+  const decoded = await admin
+    .auth()
+    .verifyIdToken(token)
+    .catch(() => {
+      throw new HttpError(401, "Invalid or expired token.");
+    });
   const email = (decoded.email || "").toLowerCase();
   const adminEmails = ADMIN_EMAILS.split(",")
     .map((entry) => entry.trim().toLowerCase())
@@ -135,6 +178,31 @@ async function requireAuth(
   };
 }
 
+async function purgeUserFiles(userId: string): Promise<void> {
+  for (const folder of ALLOWED_FOLDERS) {
+    let token: string | undefined;
+    do {
+      const listed = await s3.send(
+        new ListObjectsV2Command({
+          Bucket: R2_BUCKET_NAME,
+          Prefix: `${folder}/${userId}_`,
+          ContinuationToken: token,
+        }),
+      );
+      await Promise.all(
+        (listed.Contents || [])
+          .filter((item) => item.Key)
+          .map((item) =>
+            s3.send(
+              new DeleteObjectCommand({ Bucket: R2_BUCKET_NAME, Key: item.Key! }),
+            ),
+          ),
+      );
+      token = listed.IsTruncated ? listed.NextContinuationToken : undefined;
+    } while (token);
+  }
+}
+
 app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
@@ -142,10 +210,11 @@ app.get("/health", (_req, res) => {
 app.post("/sign-upload", async (req, res) => {
   try {
     const auth = await requireAuth(req);
-    const { folder, userId, contentType } = req.body as {
+    const { folder, userId, contentType, size } = req.body as {
       folder?: string;
       userId?: string;
       contentType?: string;
+      size?: number;
     };
 
     if (!isAllowedFolder(folder)) {
@@ -160,22 +229,22 @@ app.post("/sign-upload", async (req, res) => {
       return res.status(403).json({ message: "Forbidden." });
     }
 
-    const mime =
-      typeof contentType === "string" && contentType.includes("/")
-        ? contentType
-        : "application/octet-stream";
+    rateLimit(auth.uid);
 
-    const extension = mime.includes("png")
-      ? "png"
-      : mime.includes("webp")
-        ? "webp"
-        : mime.includes("gif")
-          ? "gif"
-          : mime.includes("video")
-            ? "mp4"
-            : mime.includes("audio")
-              ? "m4a"
-              : "jpg";
+    const extension =
+      typeof contentType === "string" ? ALLOWED_TYPES[folder][contentType] : undefined;
+    if (!extension || typeof contentType !== "string") {
+      return res.status(400).json({ message: "File type not allowed." });
+    }
+
+    if (
+      typeof size !== "number" ||
+      !Number.isFinite(size) ||
+      size <= 0 ||
+      size > MAX_BYTES[folder]
+    ) {
+      return res.status(400).json({ message: "File is empty or too large." });
+    }
 
     const key = `${folder}/${userId}_${Date.now()}_${Math.random()
       .toString(36)
@@ -184,7 +253,8 @@ app.post("/sign-upload", async (req, res) => {
     const command = new PutObjectCommand({
       Bucket: R2_BUCKET_NAME,
       Key: key,
-      ContentType: mime,
+      ContentType: contentType,
+      ContentLength: size,
     });
 
     const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 300 });
@@ -194,7 +264,9 @@ app.post("/sign-upload", async (req, res) => {
       publicUrl: `${resolvedPublicUrl}/${key}`,
     });
   } catch (error: any) {
-    return res.status(401).json({ message: error.message || "Unauthorized." });
+    return res
+      .status(error.status || 400)
+      .json({ message: error.message || "Upload request failed." });
   }
 });
 
@@ -221,7 +293,9 @@ app.post("/delete-object", async (req, res) => {
 
     return res.json({ ok: true });
   } catch (error: any) {
-    return res.status(400).json({ message: error.message || "Delete failed." });
+    return res
+      .status(error.status || 400)
+      .json({ message: error.message || "Delete failed." });
   }
 });
 
@@ -238,40 +312,36 @@ app.post("/delete-user-photos", async (req, res) => {
       return res.status(403).json({ message: "Forbidden." });
     }
 
-    const cleanupFolders: UploadFolder[] = [
-      "lost_items",
-      "found_items",
-      "profile_photos",
-      "chat_photos",
-      "chat_videos",
-      "chat_audio",
-    ];
-
-    for (const folder of cleanupFolders) {
-      const prefix = `${folder}/${userId}_`;
-      const listed = await s3.send(
-        new ListObjectsV2Command({
-          Bucket: R2_BUCKET_NAME,
-          Prefix: prefix,
-        }),
-      );
-
-      for (const item of listed.Contents || []) {
-        if (!item.Key) continue;
-        await s3.send(
-          new DeleteObjectCommand({
-            Bucket: R2_BUCKET_NAME,
-            Key: item.Key,
-          }),
-        );
-      }
-    }
+    await purgeUserFiles(userId);
 
     return res.json({ ok: true });
   } catch (error: any) {
     return res
-      .status(400)
+      .status(error.status || 400)
       .json({ message: error.message || "Cleanup failed." });
+  }
+});
+
+app.post("/admin/delete-user", async (req, res) => {
+  try {
+    const auth = await requireAuth(req);
+    if (!auth.isAdmin) {
+      throw new HttpError(403, "Forbidden.");
+    }
+    const { userId } = req.body as { userId?: string };
+    if (!userId || typeof userId !== "string") {
+      throw new HttpError(400, "Missing userId.");
+    }
+    if (userId === auth.uid) {
+      throw new HttpError(400, "Admins cannot delete themselves here.");
+    }
+    await purgeUserFiles(userId);
+    await admin.auth().deleteUser(userId);
+    return res.json({ ok: true });
+  } catch (error: any) {
+    return res
+      .status(error.status || 400)
+      .json({ message: error.message || "Delete failed." });
   }
 });
 

@@ -4,7 +4,9 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000",
-    "build": "vite build",
+    "build": "expo export --platform web && node scripts/post-web-build.js",
+    "build:web": "expo export --platform web && node scripts/post-web-build.js",
+    "build:vite": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
@@ -12,11 +14,13 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "eslint src utils",
-    "test": "jest"
+    "test": "jest",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1024.0",
     "@aws-sdk/s3-request-presigner": "^3.1024.0",
+    "@expo-google-fonts/inter": "^0.4.3",
     "@expo/vector-icons": "^15.0.3",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-navigation/bottom-tabs": "^7.4.0",
@@ -25,7 +29,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-react": "^6.3.0",
     "dotenv": "^17.4.0",
-    "expo": "~54.0.35",
+    "expo": "^58.1.3",
     "expo-auth-session": "~7.0.11",
     "expo-av": "~16.0.8",
     "expo-constants": "~18.0.13",

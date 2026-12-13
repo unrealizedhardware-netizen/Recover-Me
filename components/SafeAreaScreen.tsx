@@ -1,6 +1,7 @@
 import React from "react";
 import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
+import { colors } from "../constants/theme";
 
 interface SafeAreaScreenProps {
   children: React.ReactNode;
@@ -23,6 +24,6 @@ export default function SafeAreaScreen({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.background,
   },
 });

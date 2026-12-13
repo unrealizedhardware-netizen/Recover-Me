@@ -3,6 +3,7 @@ import React from "react";
 import { ActivityIndicator, View } from "react-native";
 import { useAuth } from "../contexts/AuthContext";
 import { resolveInitialRoute } from "../utils/auth-routing";
+import { colors } from "../constants/theme";
 
 export default function IndexRoute() {
   const { user, loading, isAdmin } = useAuth();
@@ -19,10 +20,10 @@ export default function IndexRoute() {
           flex: 1,
           justifyContent: "center",
           alignItems: "center",
-          backgroundColor: "#1A1D26",
+          backgroundColor: colors.background,
         }}
       >
-        <ActivityIndicator size="large" color="#1E90FF" />
+        <ActivityIndicator size="large" color={colors.secondary} />
       </View>
     );
   }

@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { deleteFromCloudflare } from "../../constants/cloudflare";
 import { db } from "../../constants/firebase";
 import { showAlert, showConfirm } from "../../utils/dialog";
+import { colors, fonts, radii } from "../../constants/theme";
 interface Item {
   id: string;
   itemName?: string;
@@ -142,7 +143,7 @@ export default function AdminPostsScreen() {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1E90FF" />
+        <ActivityIndicator size="large" color={colors.secondary} />
       </View>
     );
   }
@@ -159,14 +160,15 @@ export default function AdminPostsScreen() {
         <Ionicons
           name="search"
           size={20}
-          color="#7E8A99"
+          color={colors.neutral}
           style={styles.searchIcon}
         />
 
         <TextInput
           style={styles.searchInput}
           placeholder="Search reports..."
-          placeholderTextColor="#7E8A99"
+          accessibilityLabel="Search reports..."
+          placeholderTextColor={colors.outline}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
@@ -184,7 +186,7 @@ export default function AdminPostsScreen() {
       </View>
 
       <View style={styles.tabs}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={[styles.tab, activeTab === "lost" && styles.activeTab]}
           onPress={() => setActiveTab("lost")}
         >
@@ -197,7 +199,7 @@ export default function AdminPostsScreen() {
             Lost Reports
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={[styles.tab, activeTab === "found" && styles.activeTab]}
           onPress={() => setActiveTab("found")}
         >
@@ -223,20 +225,22 @@ export default function AdminPostsScreen() {
               />
             ) : (
               <View style={[styles.itemImage, styles.placeholderImage]}>
-                <Text style={styles.placeholderText}>📦</Text>
+                <Ionicons name="image-outline" size={24} color={colors.outline} />
               </View>
             )}
             <View style={styles.itemInfo}>
-              <Text style={styles.itemTitle}>
+              <Text style={styles.itemTitle} numberOfLines={1}>
                 {item.itemName || item.itemDescription}
               </Text>
-              <Text style={styles.itemSubtitle}>By: {item.userEmail}</Text>
+              <Text style={styles.itemSubtitle} numberOfLines={1}>
+                By: {item.userEmail}
+              </Text>
               <Text style={styles.itemSubtitle}>
                 {item.createdAt?.toDate?.()?.toLocaleDateString?.() ||
                   "Recently"}
               </Text>
             </View>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               style={styles.deleteButton}
               onPress={() => handleDelete(item, activeTab)}
             >
@@ -257,42 +261,46 @@ export default function AdminPostsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#1A1D26" },
+  container: { flex: 1, backgroundColor: colors.background },
   loadingContainer: {
     flex: 1,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.background,
     justifyContent: "center",
     alignItems: "center",
   },
   header: { paddingHorizontal: 20, paddingBottom: 16 },
-  title: { fontSize: 24, fontWeight: "bold", color: "#FFFFFF" },
+  title: { fontFamily: fonts.bold, fontSize: 24, color: colors.onSurface },
   searchContainer: {
+    borderColor: colors.outlineVariant,
+    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    backgroundColor: colors.inputFill,
+    borderRadius: radii.md,
     marginHorizontal: 20,
     marginBottom: 20,
     paddingHorizontal: 16,
   },
-  searchIcon: { fontSize: 20, marginRight: 8 },
-  searchInput: { flex: 1, padding: 14, color: "#FFFFFF", fontSize: 16 },
+  searchIcon: { fontFamily: fonts.regular, fontSize: 20, marginRight: 8 },
+  searchInput: { flex: 1, padding: 14, color: colors.onSurface, fontFamily: fonts.regular, fontSize: 16 },
   stats: { flexDirection: "row", paddingHorizontal: 20, marginBottom: 24 },
   statCard: {
+    borderColor: colors.border,
+    borderWidth: 1,
     flex: 1,
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
     padding: 20,
     marginHorizontal: 8,
     alignItems: "center",
   },
   statNumber: {
     fontSize: 32,
-    fontWeight: "bold",
-    color: "#1E90FF",
+    fontFamily: fonts.bold,
+    color: colors.secondary,
     marginBottom: 4,
   },
-  statLabel: { fontSize: 14, color: "#7E8A99" },
+  statLabel: { fontFamily: fonts.regular, fontSize: 14, color: colors.neutral },
   tabs: { flexDirection: "row", paddingHorizontal: 20, marginBottom: 24 },
   tab: {
     flex: 1,
@@ -301,15 +309,17 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
     borderBottomColor: "transparent",
   },
-  activeTab: { borderBottomColor: "#1E90FF" },
-  tabText: { fontSize: 16, fontWeight: "600", color: "#7E8A99" },
-  activeTabText: { color: "#1E90FF" },
+  activeTab: { borderBottomColor: colors.secondary },
+  tabText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.neutral },
+  activeTabText: { color: colors.secondary },
   listContent: { paddingHorizontal: 20, paddingBottom: 100 },
   listItem: {
+    borderColor: colors.border,
+    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
     padding: 12,
     marginBottom: 12,
   },
@@ -317,29 +327,34 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 8,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.surfaceLow,
   },
   placeholderImage: { justifyContent: "center", alignItems: "center" },
-  placeholderText: { fontSize: 24 },
-  itemInfo: { flex: 1, marginLeft: 12 },
+  placeholderText: { fontFamily: fonts.regular, fontSize: 24 },
+  itemInfo: { flex: 1, marginHorizontal: 12, minWidth: 0 },
   itemTitle: {
     fontSize: 16,
-    fontWeight: "bold",
-    color: "#FFFFFF",
+    fontFamily: fonts.bold,
+    color: colors.onSurface,
     marginBottom: 4,
   },
-  itemSubtitle: { fontSize: 12, color: "#7E8A99" },
+  itemSubtitle: { fontFamily: fonts.regular, fontSize: 12, color: colors.neutral },
   deleteButton: {
-    backgroundColor: "#FF4444",
-    borderRadius: 8,
+    minHeight: 48,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.error,
+    borderRadius: radii.md,
     paddingVertical: 8,
     paddingHorizontal: 16,
+    justifyContent: "center",
   },
-  deleteButtonText: { color: "#FFFFFF", fontSize: 14, fontWeight: "600" },
+  deleteButtonText: { color: colors.error, fontFamily: fonts.semibold, fontSize: 14, },
   emptyText: {
     textAlign: "center",
-    color: "#7E8A99",
+    color: colors.neutral,
     fontSize: 16,
+    fontFamily: fonts.regular,
     marginTop: 40,
   },
 });

@@ -21,6 +21,7 @@ import {
 import { db } from "../../constants/firebase";
 import { useAuth } from "../../contexts/AuthContext";
 import { showAlert, showConfirm } from "../../utils/dialog";
+import { colors, fonts, radii } from "../../constants/theme";
 
 interface UserData {
   firstName: string;
@@ -171,7 +172,7 @@ export default function ProfileScreen() {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#1E90FF" />
+        <ActivityIndicator size="large" color={colors.secondary} />
       </View>
     );
   }
@@ -187,9 +188,9 @@ export default function ProfileScreen() {
       showsVerticalScrollIndicator={false}
     >
       <View style={[styles.header, { paddingTop: Math.max(insets.top + 24, 48) }]}>
-        <TouchableOpacity onPress={changePhoto} style={styles.photoContainer}>
+        <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={changePhoto} style={styles.photoContainer}>
           {uploadingPhoto ? (
-            <ActivityIndicator size="large" color="#1E90FF" />
+            <ActivityIndicator size="large" color={colors.secondary} />
           ) : userData?.photoURL ? (
             <Image source={{ uri: userData.photoURL }} style={styles.photo} />
           ) : (
@@ -198,7 +199,7 @@ export default function ProfileScreen() {
             </View>
           )}
           <View style={styles.photoEditBadge}>
-            <Ionicons name="camera" size={16} color="#FFFFFF" />
+            <Ionicons name="camera" size={16} color={colors.onPrimary} />
           </View>
         </TouchableOpacity>
         <Text style={styles.name}>
@@ -208,8 +209,8 @@ export default function ProfileScreen() {
       </View>
 
       <View style={styles.content}>
-        <TouchableOpacity style={styles.menuItem}>
-          <Ionicons name="person-outline" size={24} color="#FFFFFF" />
+        <TouchableOpacity accessibilityRole="button" style={styles.menuItem}>
+          <Ionicons name="person-outline" size={24} color={colors.onSurface} />
           <View style={styles.menuItemText}>
             <Text style={styles.menuItemTitle}>Name</Text>
             <Text style={styles.menuItemSubtitle}>
@@ -218,36 +219,36 @@ export default function ProfileScreen() {
           </View>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.menuItem}>
-          <Ionicons name="mail-outline" size={24} color="#FFFFFF" />
+        <TouchableOpacity accessibilityRole="button" style={styles.menuItem}>
+          <Ionicons name="mail-outline" size={24} color={colors.onSurface} />
           <View style={styles.menuItemText}>
             <Text style={styles.menuItemTitle}>Email</Text>
             <Text style={styles.menuItemSubtitle}>{userData?.email}</Text>
           </View>
         </TouchableOpacity>
 
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={styles.menuItem}
           onPress={() => router.push("/chats-inbox")}
         >
-          <Ionicons name="chatbubbles-outline" size={24} color="#FFFFFF" />
+          <Ionicons name="chatbubbles-outline" size={24} color={colors.onSurface} />
           <View style={styles.menuItemText}>
             <Text style={styles.menuItemTitle}>Messages</Text>
             <Text style={styles.menuItemSubtitle}>View all conversations</Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color="#7E8A99" />
+          <Ionicons name="chevron-forward" size={20} color={colors.neutral} />
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.logoutButton} onPress={handleLogOut}>
-          <Ionicons name="log-out-outline" size={24} color="#1E90FF" />
+        <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={styles.logoutButton} onPress={handleLogOut}>
+          <Ionicons name="log-out-outline" size={24} color={colors.secondary} />
           <Text style={styles.logoutButtonText}>Log Out</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           style={styles.deleteButton}
           onPress={handleDeleteAccount}
         >
-          <Ionicons name="trash-outline" size={24} color="#FF4444" />
+          <Ionicons name="trash-outline" size={24} color={colors.error} />
           <Text style={styles.deleteButtonText}>Delete Account</Text>
         </TouchableOpacity>
       </View>
@@ -258,14 +259,14 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.background,
   },
   scrollContent: {
     paddingBottom: 120,
   },
   loadingContainer: {
     flex: 1,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.background,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -287,46 +288,49 @@ const styles = StyleSheet.create({
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: "#1E90FF",
+    backgroundColor: colors.primaryContainer,
     justifyContent: "center",
     alignItems: "center",
   },
   photoInitial: {
     fontSize: 48,
-    fontWeight: "bold",
-    color: "#FFFFFF",
+    fontFamily: fonts.bold,
+    color: colors.onPrimary,
   },
   photoEditBadge: {
     position: "absolute",
     bottom: 0,
     right: 0,
-    backgroundColor: "#1E90FF",
+    backgroundColor: colors.primaryContainer,
     width: 36,
     height: 36,
     borderRadius: 18,
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 3,
-    borderColor: "#1A1D26",
+    borderColor: colors.background,
   },
   name: {
     fontSize: 24,
-    fontWeight: "bold",
-    color: "#FFFFFF",
+    fontFamily: fonts.bold,
+    color: colors.onSurface,
     marginBottom: 4,
   },
   email: {
     fontSize: 14,
-    color: "#7E8A99",
+    fontFamily: fonts.regular,
+    color: colors.neutral,
   },
   content: {
     paddingHorizontal: 20,
   },
   menuItem: {
+    borderColor: colors.border,
+    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
     padding: 16,
     marginBottom: 12,
   },
@@ -336,46 +340,49 @@ const styles = StyleSheet.create({
   },
   menuItemTitle: {
     fontSize: 12,
-    color: "#7E8A99",
+    fontFamily: fonts.regular,
+    color: colors.neutral,
     marginBottom: 4,
   },
   menuItemSubtitle: {
     fontSize: 16,
-    color: "#FFFFFF",
-    fontWeight: "500",
+    fontFamily: fonts.medium,
+    color: colors.onSurface,
   },
   logoutButton: {
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
     padding: 18,
     marginTop: 20,
     borderWidth: 1,
-    borderColor: "#1E90FF",
+    borderColor: colors.secondary,
   },
   logoutButtonText: {
     fontSize: 16,
-    fontWeight: "bold",
-    color: "#1E90FF",
+    fontFamily: fonts.bold,
+    color: colors.secondary,
     marginLeft: 8,
   },
   deleteButton: {
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
     padding: 18,
     marginTop: 12,
     borderWidth: 1,
-    borderColor: "#FF4444",
+    borderColor: colors.error,
   },
   deleteButtonText: {
     fontSize: 16,
-    fontWeight: "bold",
-    color: "#FF4444",
+    fontFamily: fonts.bold,
+    color: colors.error,
     marginLeft: 8,
   },
 });

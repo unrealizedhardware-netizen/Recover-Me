@@ -14,6 +14,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Link } from 'expo-router';
 import { showAlert } from '../../utils/dialog';
 import { validateSignupForm } from '../../utils/validation';
+import { colors, fonts, radii } from "../../constants/theme";
 
 export default function SignUpScreen() {
   const [firstName, setFirstName] = useState('');
@@ -67,7 +68,8 @@ export default function SignUpScreen() {
             <TextInput
               style={[styles.input, styles.nameInput]}
               placeholder="First Name"
-              placeholderTextColor="#7E8A99"
+              accessibilityLabel="First Name"
+              placeholderTextColor={colors.outline}
               value={firstName}
               onChangeText={setFirstName}
               autoCapitalize="words"
@@ -75,7 +77,8 @@ export default function SignUpScreen() {
             <TextInput
               style={[styles.input, styles.nameInput]}
               placeholder="Last Name"
-              placeholderTextColor="#7E8A99"
+              accessibilityLabel="Last Name"
+              placeholderTextColor={colors.outline}
               value={lastName}
               onChangeText={setLastName}
               autoCapitalize="words"
@@ -85,7 +88,8 @@ export default function SignUpScreen() {
           <TextInput
             style={styles.input}
             placeholder="Email"
-            placeholderTextColor="#7E8A99"
+            accessibilityLabel="Email"
+            placeholderTextColor={colors.outline}
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
@@ -95,14 +99,15 @@ export default function SignUpScreen() {
           <View style={styles.passwordContainer}>
             <TextInput
               style={styles.passwordInput}
-              placeholder="Password (min 6 characters)"
-              placeholderTextColor="#7E8A99"
+              placeholder="Password (min 8 characters)"
+              accessibilityLabel="Password (min 8 characters)"
+              placeholderTextColor={colors.outline}
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPassword}
               autoCapitalize="none"
             />
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               onPress={() => setShowPassword(!showPassword)}
               style={styles.toggleButton}>
               <Text style={styles.toggleText}>{showPassword ? 'Hide' : 'Show'}</Text>
@@ -113,13 +118,14 @@ export default function SignUpScreen() {
             <TextInput
               style={styles.passwordInput}
               placeholder="Confirm Password"
-              placeholderTextColor="#7E8A99"
+              accessibilityLabel="Confirm Password"
+              placeholderTextColor={colors.outline}
               value={confirmPassword}
               onChangeText={setConfirmPassword}
               secureTextEntry={!showConfirmPassword}
               autoCapitalize="none"
             />
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               onPress={() => setShowConfirmPassword(!showConfirmPassword)}
               style={styles.toggleButton}>
               <Text style={styles.toggleText}>{showConfirmPassword ? 'Hide' : 'Show'}</Text>
@@ -132,14 +138,14 @@ export default function SignUpScreen() {
             </View>
           )}
 
-          <TouchableOpacity
+          <TouchableOpacity hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={[styles.signUpButton, loading && styles.disabledButton]}
             onPress={handleSignUp}
             disabled={loading}
             accessibilityRole="button"
             accessibilityLabel="Create account">
             {loading ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.onPrimary} />
             ) : (
               <Text style={styles.signUpButtonText}>Sign Up</Text>
             )}
@@ -148,7 +154,7 @@ export default function SignUpScreen() {
           <View style={styles.footer}>
             <Text style={styles.footerText}>Already have an account? </Text>
             <Link href="/(auth)/log-in" asChild>
-              <TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Text style={styles.linkText}>Log In</Text>
               </TouchableOpacity>
             </Link>
@@ -162,7 +168,7 @@ export default function SignUpScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1A1D26',
+    backgroundColor: colors.background,
   },
   scrollContent: {
     flexGrow: 1,
@@ -174,56 +180,65 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 32,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+    fontFamily: fonts.bold,
+    color: colors.onSurface,
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 16,
-    color: '#7E8A99',
+    fontFamily: fonts.regular,
+    color: colors.neutral,
     marginBottom: 40,
   },
   nameRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 16,
+    gap: 12,
   },
   nameInput: {
     flex: 1,
-    marginRight: 8,
+    minWidth: 0,
   },
   input: {
-    backgroundColor: '#2D3340',
-    borderRadius: 12,
+    borderColor: colors.outlineVariant,
+    borderWidth: 1,
+    backgroundColor: colors.inputFill,
+    borderRadius: radii.md,
     padding: 16,
-    color: '#FFFFFF',
+    color: colors.onSurface,
     fontSize: 16,
+    fontFamily: fonts.regular,
     marginBottom: 16,
   },
   passwordContainer: {
+    borderColor: colors.outlineVariant,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#2D3340',
-    borderRadius: 12,
+    backgroundColor: colors.inputFill,
+    borderRadius: radii.md,
     marginBottom: 16,
   },
   passwordInput: {
     flex: 1,
     padding: 16,
-    color: '#FFFFFF',
+    color: colors.onSurface,
     fontSize: 16,
+    fontFamily: fonts.regular,
   },
   toggleButton: {
     paddingHorizontal: 16,
+    minHeight: 44,
+    justifyContent: 'center',
   },
   toggleText: {
-    color: '#1E90FF',
+    color: colors.secondary,
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: fonts.semibold,
   },
   signUpButton: {
-    backgroundColor: '#1E90FF',
-    borderRadius: 12,
+    minHeight: 48,
+    backgroundColor: colors.primary,
+    borderRadius: radii.md,
     padding: 18,
     alignItems: 'center',
     marginTop: 8,
@@ -232,9 +247,9 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   signUpButtonText: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
     fontSize: 16,
-    fontWeight: 'bold',
+    fontFamily: fonts.bold,
   },
   footer: {
     flexDirection: 'row',
@@ -242,25 +257,27 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   footerText: {
-    color: '#7E8A99',
+    color: colors.neutral,
     fontSize: 14,
+    fontFamily: fonts.regular,
   },
   linkText: {
-    color: '#1E90FF',
+    color: colors.secondary,
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: fonts.semibold,
   },
   feedbackBox: {
-    backgroundColor: 'rgba(255, 68, 68, 0.12)',
-    borderColor: '#FF4444',
+    backgroundColor: colors.errorContainer,
+    borderColor: colors.error,
     borderRadius: 10,
     borderWidth: 1,
     marginBottom: 16,
     padding: 12,
   },
   feedbackText: {
-    color: '#FFB4B4',
+    color: colors.onErrorContainer,
     fontSize: 14,
+    fontFamily: fonts.regular,
     lineHeight: 20,
   },
 });

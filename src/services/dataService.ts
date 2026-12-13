@@ -422,7 +422,7 @@ export const dataService = {
         throw new Error("This email is already registered. Please log in instead.");
       }
       if (err.code === "auth/weak-password") {
-        throw new Error("Password should be at least 6 characters.");
+        throw new Error("Password is too weak. Use at least 8 characters.");
       }
       if (err.code === "auth/invalid-email") {
         throw new Error("Invalid email address.");

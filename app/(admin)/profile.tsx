@@ -12,6 +12,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showAlert, showConfirm } from '../../utils/dialog';
+import { colors, fonts, radii } from "../../constants/theme";
 
 export default function AdminProfileScreen() {
   const { signOut } = useAuth();
@@ -37,15 +38,15 @@ export default function AdminProfileScreen() {
     <View style={styles.container}>
       <View style={[styles.header, { paddingTop: insets.top + 20 }]}>
         <View style={styles.avatarContainer}>
-          <Ionicons name="shield-checkmark" size={60} color="#1E90FF" />
+          <Ionicons name="shield-checkmark" size={60} color={colors.secondary} />
         </View>
         <Text style={styles.name}>Admin</Text>
         <Text style={styles.role}>Administrator</Text>
       </View>
 
       <View style={styles.content}>
-        <TouchableOpacity style={styles.logoutButton} onPress={handleLogOut}>
-          <Ionicons name="log-out-outline" size={24} color="#FF4444" />
+        <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={styles.logoutButton} onPress={handleLogOut}>
+          <Ionicons name="log-out-outline" size={24} color={colors.error} />
           <Text style={styles.logoutButtonText}>Log Out</Text>
         </TouchableOpacity>
       </View>
@@ -56,7 +57,7 @@ export default function AdminProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1A1D26',
+    backgroundColor: colors.background,
   },
   header: {
     alignItems: 'center',
@@ -66,38 +67,40 @@ const styles = StyleSheet.create({
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: '#2D3340',
+    backgroundColor: colors.surfaceContainer,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
   },
   name: {
     fontSize: 24,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+    fontFamily: fonts.bold,
+    color: colors.onSurface,
     marginBottom: 4,
   },
   role: {
     fontSize: 14,
-    color: '#1E90FF',
+    fontFamily: fonts.regular,
+    color: colors.secondary,
   },
   content: {
     paddingHorizontal: 20,
   },
   logoutButton: {
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#2D3340',
-    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#FF4444',
+    borderColor: colors.error,
   },
   logoutButtonText: {
     fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FF4444',
+    fontFamily: fonts.bold,
+    color: colors.error,
     marginLeft: 8,
   },
 });

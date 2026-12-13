@@ -14,6 +14,7 @@ import {
 import { useAuth } from "../../contexts/AuthContext";
 import { showAlert, showConfirm } from "../../utils/dialog";
 import { validateLoginForm } from "../../utils/validation";
+import { colors, fonts, radii } from "../../constants/theme";
 
 export default function LogInScreen() {
   const [email, setEmail] = useState("");
@@ -99,7 +100,8 @@ export default function LogInScreen() {
           <TextInput
             style={styles.input}
             placeholder="Email"
-            placeholderTextColor="#7E8A99"
+            accessibilityLabel="Email"
+            placeholderTextColor={colors.outline}
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
@@ -110,13 +112,14 @@ export default function LogInScreen() {
             <TextInput
               style={styles.passwordInput}
               placeholder="Password"
-              placeholderTextColor="#7E8A99"
+              accessibilityLabel="Password"
+              placeholderTextColor={colors.outline}
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPassword}
               autoCapitalize="none"
             />
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               onPress={() => setShowPassword(!showPassword)}
               style={styles.toggleButton}
             >
@@ -126,7 +129,7 @@ export default function LogInScreen() {
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity onPress={handleForgotPassword}>
+          <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={handleForgotPassword}>
             <Text style={styles.forgotPassword}>Forgot Password?</Text>
           </TouchableOpacity>
 
@@ -136,7 +139,7 @@ export default function LogInScreen() {
             </View>
           )}
 
-          <TouchableOpacity
+          <TouchableOpacity hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={[styles.loginButton, loading && styles.disabledButton]}
             onPress={handleLogIn}
             disabled={loading}
@@ -144,7 +147,7 @@ export default function LogInScreen() {
             accessibilityLabel="Log in"
           >
             {loading ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.onPrimary} />
             ) : (
               <Text style={styles.loginButtonText}>Log In</Text>
             )}
@@ -153,7 +156,7 @@ export default function LogInScreen() {
           <View style={styles.footer}>
             <Text style={styles.footerText}>{"Don't have an account? "}</Text>
             <Link href="/(auth)/sign-up" asChild>
-              <TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Text style={styles.linkText}>Sign Up</Text>
               </TouchableOpacity>
             </Link>
@@ -167,7 +170,7 @@ export default function LogInScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#1A1D26",
+    backgroundColor: colors.background,
   },
   scrollContent: {
     flexGrow: 1,
@@ -179,53 +182,64 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 32,
-    fontWeight: "bold",
-    color: "#FFFFFF",
+    fontFamily: fonts.bold,
+    color: colors.onSurface,
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 16,
-    color: "#7E8A99",
+    fontFamily: fonts.regular,
+    color: colors.neutral,
     marginBottom: 40,
   },
   input: {
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    borderColor: colors.outlineVariant,
+    borderWidth: 1,
+    backgroundColor: colors.inputFill,
+    borderRadius: radii.md,
     padding: 16,
-    color: "#FFFFFF",
+    color: colors.onSurface,
     fontSize: 16,
+    fontFamily: fonts.regular,
     marginBottom: 16,
   },
   passwordContainer: {
+    borderColor: colors.outlineVariant,
+    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#2D3340",
-    borderRadius: 12,
+    backgroundColor: colors.inputFill,
+    borderRadius: radii.md,
     marginBottom: 8,
   },
   passwordInput: {
     flex: 1,
     padding: 16,
-    color: "#FFFFFF",
+    color: colors.onSurface,
     fontSize: 16,
+    fontFamily: fonts.regular,
   },
   toggleButton: {
     paddingHorizontal: 16,
+    minHeight: 44,
+    justifyContent: 'center',
   },
   toggleText: {
-    color: "#1E90FF",
+    color: colors.secondary,
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: fonts.semibold,
   },
   forgotPassword: {
-    color: "#1E90FF",
+    color: colors.secondary,
     fontSize: 14,
+    fontFamily: fonts.regular,
     textAlign: "right",
     marginBottom: 24,
   },
   loginButton: {
-    backgroundColor: "#1E90FF",
-    borderRadius: 12,
+    minHeight: 48,
+    backgroundColor: colors.primary,
+    borderRadius: radii.md,
     padding: 18,
     alignItems: "center",
   },
@@ -233,9 +247,9 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   loginButtonText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontSize: 16,
-    fontWeight: "bold",
+    fontFamily: fonts.bold,
   },
   footer: {
     flexDirection: "row",
@@ -243,25 +257,27 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   footerText: {
-    color: "#7E8A99",
+    color: colors.neutral,
     fontSize: 14,
+    fontFamily: fonts.regular,
   },
   linkText: {
-    color: "#1E90FF",
+    color: colors.secondary,
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: fonts.semibold,
   },
   feedbackBox: {
-    backgroundColor: "rgba(255, 68, 68, 0.12)",
-    borderColor: "#FF4444",
+    backgroundColor: colors.errorContainer,
+    borderColor: colors.error,
     borderRadius: 10,
     borderWidth: 1,
     marginBottom: 16,
     padding: 12,
   },
   feedbackText: {
-    color: "#FFB4B4",
+    color: colors.onErrorContainer,
     fontSize: 14,
+    fontFamily: fonts.regular,
     lineHeight: 20,
   },
 });
